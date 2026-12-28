@@ -1,7 +1,7 @@
 import { PuppeteerRunnerExtension } from '@puppeteer/replay';
 import { Effect, Result } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
-import { runPuppeteerReplay } from './replay';
+import { NO_SOFT_NAVIGATION_MESSAGE, runPuppeteerReplay } from './replay';
 
 const recording = {
   title: 'test',
@@ -71,6 +71,7 @@ describe('replay failure diagnostics', () => {
     ['Element not found: secret', 1, 'Check the target'],
     ['net::ERR_NAME_NOT_RESOLVED https://user:secret@example.com', 0, 'ERR_NAME_NOT_RESOLVED'],
     ['Timed out after waiting 10000ms', 2, 'timed out'],
+    [`${NO_SOFT_NAVIGATION_MESSAGE} secret`, 2, NO_SOFT_NAVIGATION_MESSAGE],
   ])('captures %s without leaking input', async (message, failingIndex, expected) => {
     const extension = new PuppeteerRunnerExtension({} as never, {} as never);
     let index = 0;

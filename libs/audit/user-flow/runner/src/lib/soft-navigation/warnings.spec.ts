@@ -1,6 +1,6 @@
 import type { TraceEvent } from 'lighthouse';
 import { describe, expect, it } from 'vitest';
-import { documentNavigationCount } from './metrics';
+import { documentNavigationCount } from './warnings';
 
 describe('document navigation detection', () => {
   it('counts main-frame document navigations without counting iframe loads or placeholder documents', () => {

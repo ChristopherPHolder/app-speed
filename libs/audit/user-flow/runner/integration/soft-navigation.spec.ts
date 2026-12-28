@@ -9,8 +9,9 @@ import type { Page } from 'puppeteer';
 import { ExperimentalUserFlow } from '../src/lib/soft-navigation/flow';
 import { experimentalNavigationConfig } from '../src/lib/soft-navigation/audits';
 import { Effect, Result, Schema } from 'effect';
-import { runPuppeteerReplay } from '@app-speed/audit/core/runner';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { MULTIPLE_SOFT_NAVIGATIONS_WARNING } from '@push-based/lighthouse-soft-navigation';
+import { NO_SOFT_NAVIGATION_MESSAGE, runPuppeteerReplay } from '@app-speed/audit/core/runner';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UserflowRunnerStepSchema } from '@app-speed/audit/user-flow/domain';
 import { UserFlowRunnerExtension } from '../src/lib/audit/runner-extension';
 
@@ -64,19 +65,19 @@ afterAll(async () => {
 const decodeStep = Schema.decodeUnknownPromise(UserflowRunnerStepSchema);
 const RecordedInteraction = Schema.Struct({ interactionId: Schema.Number, duration: Schema.Number });
 
+// Steps that do not assert throttling run without it, to keep the suite fast.
+const unthrottled = { throttlingMethod: 'provided' } as const;
+
 async function createFlow(
   page: Page,
   options: Parameters<typeof startLighthouseFlow>[1] = {},
-  plan: ConstructorParameters<typeof ExperimentalUserFlow>[2] = [],
+  plan: ConstructorParameters<typeof ExperimentalUserFlow>[1] = [],
 ) {
   const flow = await startLighthouseFlow(page, {
     ...options,
     config: experimentalNavigationConfig(options.config ?? defaultConfig),
   });
-  const startTimespan = vi.spyOn(flow, 'startTimespan');
-  const endTimespan = vi.spyOn(flow, 'endTimespan');
-  const experiment = new ExperimentalUserFlow(page, flow, plan, options.flags?.maxWaitForLoad ?? 3000);
-  return Object.assign(experiment, { startTimespanSpy: startTimespan, endTimespanSpy: endTimespan });
+  return new ExperimentalUserFlow(flow, plan);
 }
 
 describe('Lighthouse navigation experiment in Chrome', () => {
@@ -129,8 +130,6 @@ describe('Lighthouse navigation experiment in Chrome', () => {
         }));
       });
       await observedInteractions.dispose();
-      expect(flow.startTimespanSpy).not.toHaveBeenCalled();
-      expect(flow.endTimespanSpy).not.toHaveBeenCalled();
       expect(flow.createArtifactsJson().gatherSteps[1].artifacts.GatherContext.gatherMode).toBe('navigation');
       await flow.startTimespan({ name: 'Ordinary interaction' });
       await page.click('#noop');
@@ -173,6 +172,9 @@ describe('Lighthouse navigation experiment in Chrome', () => {
       expect(soft.gatherMode).toBe('navigation');
       expect(soft.runWarnings.join(' ')).not.toContain('Multiple navigations');
       expect(result.steps[1].softNavigation).toBe(true);
+      // The step overrides the flow's method: a soft navigation is only ever measured under observed throttling.
+      expect(hard.configSettings.throttlingMethod).toBe('provided');
+      expect(soft.configSettings.throttlingMethod).toBe('devtools');
       expect(soft.finalDisplayedUrl).toBe(`${baseUrl}/products/1`);
       for (const id of ['first-contentful-paint', 'largest-contentful-paint']) {
         expect(soft.audits[id].scoreDisplayMode).toBe('numeric');
@@ -210,71 +212,39 @@ describe('Lighthouse navigation experiment in Chrome', () => {
       expect(timespan.audits['first-contentful-paint']).toBeUndefined();
       expect(timespan.runWarnings.join(' ')).not.toContain('A soft navigation was detected during this timespan.');
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
 
-  it('releases collection after a network-idle timeout so another transition can be recorded', async () => {
+  it('keeps a failure Lighthouse raises before the step ends until the step ends', async () => {
     const page = await browser.newPage();
-    const flow = await createFlow(page, { flags: { throttlingMethod: 'provided', maxWaitForLoad: 300 } });
+    const flow = await createFlow(page, { flags: unthrottled });
     try {
-      await page.goto(`${baseUrl}/?slow=1`);
-      await flow.startNavigation();
+      await page.goto(baseUrl);
+      await flow.startNavigation({ ...unthrottled, maxWaitForFcp: 200 });
       await expect(flow.startTimespan()).rejects.toThrow('already in progress');
-      await page.click('#product');
-      await expect(flow.endNavigation()).rejects.toThrow();
+      // An unhandled rejection in this window would fail the run.
+      await pause(1000);
+      await expect(flow.endNavigation()).rejects.toThrow(NO_SOFT_NAVIGATION_MESSAGE);
       expect(flow.createArtifactsJson().gatherSteps).toHaveLength(0);
-      await page.waitForSelector('#content h1');
-      await flow.startNavigation();
-      await page.click('#product');
-      await page.waitForFunction(() => document.querySelector('#content h1')?.textContent === 'Product 2');
-      await flow.endNavigation();
-      const result = await flow.createFlowResult();
-      expect(result.steps).toHaveLength(1);
-      expect(result.steps[0].lhr.audits['largest-contentful-paint'].numericValue).toBeGreaterThan(0);
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
 
-  it('awaits disposal before another flow starts tracing on the same page', async () => {
+  it('rejects the step in progress when the flow is disposed', async () => {
     const page = await browser.newPage();
-    const flow = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
-    const next = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
+    const flow = await createFlow(page, { flags: unthrottled });
     try {
       await page.goto(baseUrl);
-      await flow.startNavigation();
-      await Promise.all([flow.dispose(), flow.dispose()]);
-      await next.startNavigation();
-      await page.click('#product');
-      await next.endNavigation();
-      const { lhr } = (await next.createFlowResult()).steps[0];
-      expect(lhr.audits['largest-contentful-paint'].numericValue).toBeGreaterThan(0);
+      await flow.startNavigation(unthrottled);
+      const ended = expect(flow.endNavigation()).rejects.toThrow();
+      flow.dispose();
+      await ended;
     } finally {
-      await flow.dispose();
-      await next.dispose();
-      await page.close();
-    }
-  });
-
-  it('releases tracing when the navigation callback throws', async () => {
-    const page = await browser.newPage();
-    const flow = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
-    try {
-      await page.goto(baseUrl);
-      await expect(
-        flow.navigate(async () => {
-          throw new Error('Interaction failed');
-        }),
-      ).rejects.toThrow('Interaction failed');
-      await flow.navigate(async () => {
-        await page.click('#product');
-      });
-      expect((await flow.createFlowResult()).steps).toHaveLength(1);
-    } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
@@ -284,7 +254,7 @@ describe('Lighthouse navigation experiment in Chrome', () => {
     const flow = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
     try {
       await page.goto(baseUrl);
-      await flow.startNavigation({ skipAudits: ['first-contentful-paint'] });
+      await flow.startNavigation({ ...unthrottled, skipAudits: ['first-contentful-paint'] });
       await page.click('#product');
       await flow.endNavigation();
       const { lhr } = (await flow.createFlowResult()).steps[0];
@@ -292,27 +262,24 @@ describe('Lighthouse navigation experiment in Chrome', () => {
       expect(lhr.audits['first-contentful-paint']).toBeUndefined();
       expect(lhr.audits['largest-contentful-paint'].numericValue).toBeGreaterThan(0);
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
 
-  it('does not invent an INP value when the callback has no user interaction', async () => {
+  it('fails a step whose URL changes without a user interaction', async () => {
     const page = await browser.newPage();
-    const flow = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
+    const flow = await createFlow(page, { flags: unthrottled });
     try {
       await page.goto(baseUrl);
-      await flow.navigate(async () => {
-        await page.evaluate(() => {
-          history.pushState({}, '', '/programmatic');
-          document.querySelector('#content')?.replaceChildren('Programmatic content update');
-        });
-      }, {});
-      const inp = (await flow.createFlowResult()).steps[0].lhr.audits['interaction-to-next-paint'];
-      expect(inp.scoreDisplayMode).toBe('notApplicable');
-      expect(inp.numericValue).toBeUndefined();
+      await flow.startNavigation({ ...unthrottled, maxWaitForFcp: 1000 });
+      await page.evaluate(() => {
+        history.pushState({}, '', '/programmatic');
+        document.querySelector('#content')?.replaceChildren('Programmatic content update');
+      });
+      await expect(flow.endNavigation()).rejects.toThrow(NO_SOFT_NAVIGATION_MESSAGE);
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
@@ -322,7 +289,7 @@ describe('Lighthouse navigation experiment in Chrome', () => {
     const flow = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
     try {
       await page.goto(`${baseUrl}/?slow=1`);
-      await flow.startNavigation({ name: 'Delayed interaction' });
+      await flow.startNavigation({ ...unthrottled, name: 'Delayed interaction' });
       await pause(1600);
       await page.click('#product');
       await flow.endNavigation();
@@ -330,27 +297,26 @@ describe('Lighthouse navigation experiment in Chrome', () => {
       expect(lhr.audits['first-contentful-paint'].numericValue).toBeGreaterThanOrEqual(800);
       expect(lhr.audits['largest-contentful-paint'].numericValue).toBeGreaterThanOrEqual(800);
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
 
-  it('does not label fallback document paints as soft-navigation measurements', async () => {
+  it('measures an interaction that loads a document as a page load', async () => {
     const page = await browser.newPage();
-    const flow = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
+    const flow = await createFlow(page, { flags: unthrottled });
     try {
       await page.goto(baseUrl);
-      await flow.navigate(async () => {
-        await Promise.all([page.waitForNavigation(), page.click('#hard-link')]);
-      });
-      const { lhr } = (await flow.createFlowResult()).steps[0];
-      for (const id of ['first-contentful-paint', 'largest-contentful-paint']) {
-        expect(lhr.audits[id].scoreDisplayMode).toBe('error');
-        expect(lhr.audits[id].errorMessage).toContain('No soft navigation detected');
-        expect(lhr.audits[id].numericValue).toBeUndefined();
-      }
+      await flow.startNavigation(unthrottled);
+      await Promise.all([page.waitForNavigation(), page.click('#hard-link')]);
+      await flow.endNavigation();
+      const { lhr, softNavigation } = (await flow.createFlowResult()).steps[0];
+      expect(softNavigation).toBeUndefined();
+      expect(lhr.finalDisplayedUrl).toBe(`${baseUrl}/document`);
+      expect(lhr.audits['largest-contentful-paint'].numericValue).toBeGreaterThan(0);
+      expect(lhr.audits['interaction-to-next-paint'].scoreDisplayMode).toBe('notApplicable');
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
@@ -392,7 +358,7 @@ describe('Lighthouse navigation experiment in Chrome', () => {
         await writeFile(resolve(directory, 'timespan-warning-report.html'), report);
       }
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
@@ -411,25 +377,21 @@ describe('Lighthouse navigation experiment in Chrome', () => {
       const { lhr } = (await flow.createFlowResult()).steps[0];
       expect(lhr.runWarnings.join(' ')).not.toContain('A soft navigation was detected during this timespan.');
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
 
-  it('reports missing soft navigation metrics as errors and keeps the run bounded', async () => {
+  it('fails a step without a navigation and keeps the run bounded', async () => {
     const page = await browser.newPage();
-    const flow = await createFlow(page, { flags: { throttlingMethod: 'provided', maxWaitForLoad: 1000 } });
+    const flow = await createFlow(page, { flags: unthrottled });
     try {
       await page.goto(baseUrl);
-      await flow.navigate(async () => {
-        await page.click('#noop');
-      }, {});
-      const { lhr } = (await flow.createFlowResult()).steps[0];
-      expect(lhr.audits['first-contentful-paint'].scoreDisplayMode).toBe('error');
-      expect(lhr.audits['first-contentful-paint'].errorMessage).toContain('soft navigation');
-      expect(lhr.audits['largest-contentful-paint'].scoreDisplayMode).toBe('error');
+      await flow.startNavigation({ ...unthrottled, maxWaitForFcp: 1000 });
+      await page.click('#noop');
+      await expect(flow.endNavigation()).rejects.toThrow(NO_SOFT_NAVIGATION_MESSAGE);
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
@@ -439,22 +401,17 @@ describe('Lighthouse navigation experiment in Chrome', () => {
     const flow = await createFlow(page, { flags: { throttlingMethod: 'provided' } });
     try {
       await page.goto(baseUrl);
-      await flow.navigate(
-        async () => {
-          await page.click('#product');
-          await page.waitForSelector('#content h1');
-          await page.evaluate(
-            () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-          );
-          await page.click('#product');
-        },
-        { name: 'Browse products' },
+      await flow.startNavigation({ ...unthrottled, name: 'Browse products' });
+      await page.click('#product');
+      await page.waitForSelector('#content h1');
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
       );
+      await page.click('#product');
+      await flow.endNavigation();
       const result = await flow.createFlowResult();
       const { lhr } = result.steps[0];
-      expect(lhr.runWarnings.join(' ')).toContain('Only the first soft navigation is measured');
-      expect(lhr.runWarnings.filter((warning) => warning.includes('Multiple navigations'))).toHaveLength(1);
-      expect(lhr.runWarnings.join(' ')).toContain('Record each navigation in a separate step.');
+      expect(lhr.runWarnings).toEqual([MULTIPLE_SOFT_NAVIGATIONS_WARNING]);
       expect(lhr.audits['first-contentful-paint'].numericValue).toBeGreaterThan(0);
       if (process.env['APP_SPEED_SOFT_NAV_ARTIFACTS']) {
         const directory = resolve(process.env['APP_SPEED_SOFT_NAV_ARTIFACTS']);
@@ -462,7 +419,7 @@ describe('Lighthouse navigation experiment in Chrome', () => {
         await writeFile(resolve(directory, 'multiple-navigation-result.json'), JSON.stringify(result));
       }
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });
@@ -494,7 +451,7 @@ describe('Lighthouse navigation experiment in Chrome', () => {
         expect(warnings[0]).toContain('Record each navigation in a separate step.');
         expect(generateReport(result, 'html')).toContain('Multiple navigations were detected');
       } finally {
-        await flow.dispose();
+        flow.dispose();
         await page.close();
       }
     },
@@ -540,7 +497,7 @@ describe('failed replay partial results in Chrome', () => {
       expect(partial.steps[0].lhr.categories.performance.score).toBeTypeOf('number');
       expect(generateReport(partial, 'html')).toContain('Partial journey');
     } finally {
-      await flow.dispose();
+      flow.dispose();
       await page.close();
     }
   });

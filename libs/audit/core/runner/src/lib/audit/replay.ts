@@ -2,6 +2,9 @@ import { createRunner, parse as parseReplay, type PuppeteerRunnerExtension, type
 import { Data, Effect } from 'effect';
 import type { ReplayDiagnosticsSchema } from '@app-speed/audit/core/domain';
 
+export const NO_SOFT_NAVIGATION_MESSAGE =
+  'No soft navigation detected. The interaction must update the URL and render new content in the same document.';
+
 class ReplayExecutionError extends Data.TaggedError('ReplayExecutionError')<{
   readonly message: string;
   readonly diagnostics?: typeof ReplayDiagnosticsSchema.Type;
@@ -98,7 +101,9 @@ export const runPuppeteerReplay = Effect.fn('runner.replay.execute')((
             ? `Navigation failed: ${network}.`
             : /not found|no element|could not find|unable to find/i.test(raw)
               ? 'Target element was not found. Check the target and selector.'
-              : 'Replay step failed. Check the target and selector.',
+              : raw.startsWith(NO_SOFT_NAVIGATION_MESSAGE)
+                ? NO_SOFT_NAVIGATION_MESSAGE
+                : 'Replay step failed. Check the target and selector.',
         diagnostics,
       });
     },

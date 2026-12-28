@@ -1,22 +1,19 @@
-import { setTimeout as delay } from 'node:timers/promises';
-import type { Frame, Page } from 'puppeteer';
-import type { UserFlow } from 'lighthouse';
+import type { Artifacts, UserFlow } from 'lighthouse';
+import { softNavigationStarts } from '@push-based/lighthouse-soft-navigation';
 import { ProcessedTrace } from 'lighthouse/core/computed/processed-trace.js';
+import { NO_SOFT_NAVIGATION_MESSAGE } from '@app-speed/audit/core/runner';
 import type { UserFlowResult, PuppeteerReplayUserflowRunnerSchema } from '@app-speed/audit/user-flow/domain';
-import {
-  documentNavigationCount,
-  softNavigationTimings,
-  TIMESPAN_SOFT_NAVIGATION_WARNING,
-  MULTIPLE_SOFT_NAVIGATION_WARNING,
-  MULTIPLE_NAVIGATION_WARNING,
-} from './metrics';
 
-import { startSoftNavigationGather } from './gatherer';
+import { INP_AUDIT_ID, isSoftNavigation } from './audits';
+import { documentNavigationCount, MULTIPLE_NAVIGATION_WARNING, TIMESPAN_SOFT_NAVIGATION_WARNING } from './warnings';
 
-type Flags = Parameters<UserFlow['startNavigation']>[0];
-type Mode = 'navigation' | 'soft-navigation' | 'timespan' | 'snapshot';
+type Flags = NonNullable<Parameters<UserFlow['startNavigation']>[0]>;
 type NavigationPlan = readonly ('navigation' | 'soft-navigation')[];
-const paintIds = ['first-contentful-paint', 'largest-contentful-paint'];
+type PendingNavigation = { readonly soft: boolean; readonly finish: () => void; readonly result: Promise<void> };
+
+// Lighthouse's own limits, counted from the start of the step. A longer audit timeout extends them.
+const MAX_WAIT_FOR_FCP = 30_000;
+const LOAD_MARGIN = 15_000;
 
 export function navigationPlan(recording: typeof PuppeteerReplayUserflowRunnerSchema.Type): NavigationPlan {
   return recording.steps.flatMap<'navigation' | 'soft-navigation'>((step, index) => {
@@ -32,174 +29,120 @@ export function navigationPlan(recording: typeof PuppeteerReplayUserflowRunnerSc
   });
 }
 
-/** Flow boundary: native document navigation and dedicated soft-navigation collection. */
+/** Runs replay steps on a Lighthouse flow, choosing how each navigation step is measured. */
 export class ExperimentalUserFlow {
-  private readonly modes: Mode[] = [];
-  private readonly controller = new AbortController();
   private nextNavigation = 0;
-  private current?: Mode;
-  private pendingGather?: ReturnType<typeof startSoftNavigationGather>;
-  private disposal?: Promise<void>;
-  private softGather?: Awaited<ReturnType<typeof startSoftNavigationGather>>;
-  private navigated?: Promise<void>;
-  private onNavigated?: (frame: Frame) => void;
+  private navigation?: PendingNavigation;
 
   constructor(
-    private readonly page: Page,
     private readonly flow: UserFlow,
     private readonly plan: NavigationPlan = [],
-    private readonly timeout = 30_000,
-    private readonly idleTime = 1000,
+    private readonly timeout = MAX_WAIT_FOR_FCP,
   ) {}
 
-  async navigate(requestor: string | (() => Promise<void>), flags?: Flags): Promise<void> {
-    if (this.current) throw new Error('A flow step is already in progress');
-    if (typeof requestor === 'string') {
-      await this.flow.navigate(requestor, flags);
-      this.modes.push('navigation');
-      return;
-    }
-    await this.startNavigation(flags);
+  async startNavigation(flags: Flags = {}): Promise<void> {
+    this.assertNoNavigation();
+    const soft = (this.plan[this.nextNavigation++] ?? 'soft-navigation') === 'soft-navigation';
+    let ready!: () => void;
+    let finish!: () => void;
+    const setup = new Promise<void>((resolve) => (ready = resolve));
+    const interaction = new Promise<void>((resolve) => (finish = resolve));
+    // `UserFlow.startNavigation` hides this promise until `endNavigation`. Lighthouse can give up while the
+    // recorded actions still run, and an unobserved rejection would end the runner process.
+    const result = this.flow.navigate(
+      () => {
+        ready();
+        return interaction;
+      },
+      soft ? this.softNavigationFlags(flags) : { ...flags, skipAudits: [...(flags.skipAudits ?? []), INP_AUDIT_ID] },
+    );
+    result.catch(() => undefined);
+    this.navigation = { soft, finish, result };
     try {
-      await requestor();
-      await this.endNavigation();
-    } finally {
-      if (this.current === 'soft-navigation') await this.releaseSoftGather();
-    }
-  }
-
-  async startNavigation(flags?: Flags): Promise<void> {
-    if (this.current) throw new Error('A flow step is already in progress');
-    this.controller.signal.throwIfAborted();
-    const mode = this.plan[this.nextNavigation++] ?? 'soft-navigation';
-    if (mode === 'navigation') {
-      await this.flow.startNavigation(flags);
-      this.current = mode;
-      return;
-    }
-    this.navigated = new Promise<void>((resolve) => {
-      this.onNavigated = (frame) => {
-        if (frame === this.page.mainFrame()) resolve();
-      };
-      this.page.on('framenavigated', this.onNavigated);
-    });
-    this.current = mode;
-    try {
-      this.pendingGather = startSoftNavigationGather(this.flow, flags);
-      this.softGather = await this.pendingGather;
-      this.controller.signal.throwIfAborted();
+      await Promise.race([setup, result]);
     } catch (error) {
-      await this.releaseSoftGather();
+      this.navigation = undefined;
       throw error;
-    } finally {
-      this.pendingGather = undefined;
     }
   }
 
   async endNavigation(): Promise<void> {
-    if (this.current === 'navigation') {
-      await this.flow.endNavigation();
-      this.modes.push('navigation');
-      this.current = undefined;
-      return;
-    }
-    if (this.current !== 'soft-navigation') throw new Error('No navigation in progress');
+    if (!this.navigation) throw new Error('No navigation in progress');
+    const { soft, finish, result } = this.navigation;
+    finish();
     try {
-      // The quiet window must start after navigation; idle time before the triggering action does not count.
-      const waitController = new AbortController();
-      try {
-        await Promise.race([
-          this.navigated,
-          delay(this.timeout, undefined, {
-            signal: AbortSignal.any([this.controller.signal, waitController.signal]),
-          }),
-        ]);
-      } finally {
-        waitController.abort();
+      await result;
+    } catch (error) {
+      if (soft && error instanceof Error && 'code' in error && error.code === 'NO_FCP') {
+        throw new Error(NO_SOFT_NAVIGATION_MESSAGE, { cause: error });
       }
-      await this.page.waitForNetworkIdle({
-        idleTime: Math.min(this.idleTime, Math.max(1, Math.floor(this.timeout / 2))),
-        timeout: this.timeout,
-        signal: this.controller.signal,
-      });
-      await this.softGather?.end();
-      this.softGather = undefined;
-      this.modes.push('soft-navigation');
-      this.current = undefined;
+      throw error;
     } finally {
-      await this.releaseSoftGather();
+      this.navigation = undefined;
     }
   }
 
   async startTimespan(flags?: Flags): Promise<void> {
-    if (this.current) throw new Error('A flow step is already in progress');
-    await this.flow.startTimespan({ ...flags, skipAudits: [...(flags?.skipAudits ?? []), ...paintIds] });
-    this.current = 'timespan';
+    this.assertNoNavigation();
+    await this.flow.startTimespan(flags);
   }
   async endTimespan(): Promise<void> {
-    if (this.current !== 'timespan') throw new Error('No timespan in progress');
     await this.flow.endTimespan();
-    this.modes.push('timespan');
-    this.current = undefined;
   }
   async snapshot(flags?: Flags): Promise<void> {
-    if (this.current) throw new Error('A flow step is already in progress');
+    this.assertNoNavigation();
     await this.flow.snapshot(flags);
-    this.modes.push('snapshot');
   }
   createArtifactsJson() {
     return this.flow.createArtifactsJson();
   }
   async createFlowResult(): Promise<UserFlowResult> {
     const result = await this.flow.createFlowResult();
-    const artifacts = this.flow.createArtifactsJson().gatherSteps;
+    const { gatherSteps } = this.flow.createArtifactsJson();
     const steps = await Promise.all(
       result.steps.map(async (step, index): Promise<UserFlowResult['steps'][number]> => {
-        const mode = this.modes[index];
-        if (mode !== 'timespan' && mode !== 'soft-navigation' && mode !== 'navigation') return step;
-        const trace = artifacts[index].artifacts.Trace;
-        const warnings = [...step.lhr.runWarnings];
-        if (trace && Array.isArray(trace.traceEvents)) {
-          const processed = await ProcessedTrace.request(trace, { computedCache: new Map() });
-          const { count } = softNavigationTimings(trace.traceEvents, processed.mainFrameInfo.frameId);
-          if (mode === 'timespan' && count) warnings.push(TIMESPAN_SOFT_NAVIGATION_WARNING);
-          const totalNavigations = count + documentNavigationCount(trace.traceEvents, processed.mainFrameInfo.frameId);
-          if (mode !== 'timespan' && totalNavigations > 1) {
-            warnings.push(
-              mode === 'soft-navigation' && count > 0 ? MULTIPLE_SOFT_NAVIGATION_WARNING : MULTIPLE_NAVIGATION_WARNING,
-            );
-          }
-        }
-        if (mode !== 'soft-navigation') return { ...step, lhr: { ...step.lhr, runWarnings: warnings } };
-        return { ...step, softNavigation: true, lhr: { ...step.lhr, runWarnings: warnings } };
+        const { artifacts } = gatherSteps[index];
+        const warning = await navigationWarning(artifacts);
+        return {
+          ...step,
+          ...(isSoftNavigation(artifacts) ? { softNavigation: true } : {}),
+          lhr: { ...step.lhr, runWarnings: [...step.lhr.runWarnings, ...(warning ? [warning] : [])] },
+        };
       }),
     );
     return { ...result, steps };
   }
-  dispose(): Promise<void> {
-    this.controller.abort();
-    this.removeListener();
-    return (this.disposal ??= (async () => {
-      try {
-        // Setup may still be running when replay is interrupted. Its own failure path cleans up.
-        const pending = await this.pendingGather?.catch(() => undefined);
-        await (this.softGather ?? pending)?.dispose();
-      } finally {
-        this.flow.dispose();
-      }
-    })());
+  dispose(): void {
+    this.flow.dispose();
   }
-  private async releaseSoftGather(): Promise<void> {
-    try {
-      await this.softGather?.dispose();
-    } finally {
-      this.softGather = undefined;
-      this.current = undefined;
-      this.removeListener();
-    }
+
+  /**
+   * Lighthouse defaults to simulated throttling, which estimates a page load from its document request. A soft
+   * navigation has none, so Chrome throttles its network and CPU and the metrics are observed.
+   */
+  private softNavigationFlags(flags: Flags): Flags {
+    const maxWaitForFcp = Math.max(this.timeout, MAX_WAIT_FOR_FCP);
+    return {
+      throttlingMethod: 'devtools',
+      maxWaitForFcp,
+      maxWaitForLoad: maxWaitForFcp + LOAD_MARGIN,
+      ...flags,
+      // The transition starts from the state of the current page.
+      disableStorageReset: true,
+    };
   }
-  private removeListener(): void {
-    if (this.onNavigated) this.page.off('framenavigated', this.onNavigated);
-    this.onNavigated = undefined;
+  private assertNoNavigation(): void {
+    if (this.navigation) throw new Error('Navigation already in progress');
   }
+}
+
+async function navigationWarning(artifacts: Artifacts): Promise<string | undefined> {
+  const { GatherContext, Trace: trace } = artifacts;
+  if (GatherContext.gatherMode === 'snapshot' || !Array.isArray(trace?.traceEvents)) return undefined;
+  const softNavigations = softNavigationStarts(trace).length;
+  if (GatherContext.gatherMode === 'timespan') return softNavigations ? TIMESPAN_SOFT_NAVIGATION_WARNING : undefined;
+  const { mainFrameInfo } = await ProcessedTrace.request(trace, { computedCache: new Map() });
+  const documents = documentNavigationCount(trace.traceEvents, mainFrameInfo.frameId);
+  // Several soft navigations without a document load are already reported by the package.
+  return documents && documents + softNavigations > 1 ? MULTIPLE_NAVIGATION_WARNING : undefined;
 }
