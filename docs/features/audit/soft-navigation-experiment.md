@@ -1,12 +1,13 @@
 # Soft navigation experiment
 
-The experiment is enabled by default, using stock Lighthouse 13.6.0 and local Performance audit overrides.
+The experiment is enabled by default, using stock Lighthouse 13.6.0 and
+[`@push-based/lighthouse-soft-navigation`](https://github.com/push-based/lighthouse-soft-navigation).
 There is no dependency patch or builder toggle.
 
 Use **Start navigation**, the interaction steps, then **End navigation**. A navigation containing an explicit
-**Navigate** action uses Lighthouse's native page-load runner. Interaction-driven navigation steps collect
-an interaction trace and use the local FCP/LCP audits. If a click falls back to a document load, the soft
-paint metrics report missing detection instead of presenting document paints as soft-navigation results.
+**Navigate** action uses Lighthouse's native page-load runner. Interaction-driven navigation steps are measured
+from the interaction that started the navigation. If a click falls back to a document load, the step
+is measured as a page load and is not marked as a soft navigation.
 Use a snapshot afterwards to audit the resulting page state.
 
 ```json
@@ -21,33 +22,24 @@ Use a snapshot afterwards to audit the resulting page state.
 ```
 
 The application result remains `gatherMode: "navigation"` and has `softNavigation: true` on its flow step.
-Standard FCP, LCP, and INP appear in Performance. The viewer displays an amber **Experimental soft navigation**
-badge beside **METRICS**. Warnings appear as compact amber rows after the
+FCP, LCP, Speed Index, TBT, CLS and INP appear in Performance. The viewer displays an amber
+**Experimental soft navigation** badge beside **METRICS**. Warnings appear as compact amber rows after the
 filmstrip, immediately above the audit category tabs. Exported Lighthouse HTML uses its existing Navigation label.
 
 ## Local implementation
 
-`libs/audit/user-flow/runner/src/lib/soft-navigation/` contains the flow adapter, configuration overrides,
-and trace timing extraction. The implementation is informed by
-[GoogleChrome/lighthouse#17075](https://github.com/GoogleChrome/lighthouse/pull/17075) and the earlier
-[soft-navigation plugin](https://github.com/adamraine/lighthouse-plugin-soft-navigation).
-Lighthouse itself is unmodified. The version is pinned because the experiment reads Chrome trace formats
-and imports Lighthouse's native metric classes and processed-trace helper.
+`libs/audit/user-flow/runner/src/lib/soft-navigation/` contains the flow adapter and the configuration. Its
+[README](../../../libs/audit/user-flow/runner/src/lib/soft-navigation/README.md) covers throttling and limits.
+The package measures the navigation with the stock metric audits, informed by
+[GoogleChrome/lighthouse#17075](https://github.com/GoogleChrome/lighthouse/pull/17075). Lighthouse is unmodified and
+its version stays pinned, because the package and the adapter import Lighthouse internals.
 
-For an interaction-driven navigation, Lighthouse's public timespan API collects the trace without resetting
-page state. The local FCP/LCP audits use the first main-frame `SoftNavigationStart`, its first-contentful-paint
-timestamp, and LCP candidates with the matching navigation ID. The adapter records the result as an
-application navigation step. Native INP measures the interactions recorded in that step and keeps its zero
-Performance-score weight. Explicit page-load navigation steps delegate paint metrics to the native audits.
-
-The adapter waits for navigation and then starts a fresh network-quiet window. An idle period before a
-recorded click cannot satisfy the post-navigation wait. Quiet time is bounded by the audit timeout; very
-late rendering without network activity can still outlast the observation window.
+Lighthouse limits INP to timespans, so a local override adds it to soft-navigation steps with its zero
+Performance-score weight. Page-load steps do not report it.
 
 This requires Chrome 149 or newer. FCP/LCP use experimental page-load scoring curves. INP is scripted lab
-responsiveness for the complete step, not a whole-visit real-user INP value. With no user interaction,
-INP is not applicable. Multiple soft navigations produce a warning: FCP/LCP describe the first, while INP
-covers interactions in the recorded step. Navigation steps also warn when the trace contains multiple
+responsiveness for the complete step, not a whole-visit real-user INP value.
+Multiple soft navigations produce a warning: FCP/LCP describe the first, while INP covers interactions in the recorded step. Navigation steps also warn when the trace contains multiple
 main-frame document loads or a mix of document and soft navigations, recommending a separate step for
 each navigation. Iframe loads and placeholder documents do not count.
 
@@ -57,8 +49,8 @@ If a timespan contains a confirmed main-frame soft navigation, its report warns 
 > alongside INP.
 
 A URL/content update without a detected soft navigation does not trigger this warning. Timespans retain
-their native interaction metrics and are not converted automatically. Missing detections and metric
-errors appear in the viewer and exported HTML.
+their native interaction metrics and are not converted automatically. A navigation step
+without a detected soft navigation fails the replay with that reason and keeps the completed steps.
 
 ## Verification
 

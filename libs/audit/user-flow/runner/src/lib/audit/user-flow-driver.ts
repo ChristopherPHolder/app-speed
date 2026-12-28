@@ -39,7 +39,7 @@ export class UserFlowDriver extends Context.Service<
 
       return {
         replay: (recording, timeout) => {
-          experiment = new ExperimentalUserFlow(page, flow, navigationPlan(recording), timeout);
+          experiment = new ExperimentalUserFlow(flow, navigationPlan(recording), timeout);
           return runPuppeteerReplay(
             recording,
             new UserFlowRunnerExtension(browser, page, experiment, { timeout }),
@@ -53,7 +53,7 @@ export class UserFlowDriver extends Context.Service<
           const reportHtml = yield* Effect.sync(() => generateReport(flowResult, 'html'));
           return { flowResult, reportHtml };
         }),
-        dispose: Effect.promise(async () => (experiment ? await experiment.dispose() : flow.dispose())),
+        dispose: Effect.sync(() => flow.dispose()),
       };
     }),
   });
