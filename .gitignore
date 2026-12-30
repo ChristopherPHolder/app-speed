@@ -150,3 +150,6 @@ opensrc/
 artifacts/
 apps/portal-e2e/cypress/screenshots/
 apps/portal-e2e/cypress/videos/
+
+# Local CLI audits
+app-speed-results

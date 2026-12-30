@@ -1,5 +1,19 @@
-import { Config, Effect, Option } from 'effect';
+import { Config, Context, Data, Effect, Option } from 'effect';
 import { Browser, launch, type Viewport } from 'puppeteer';
+
+/**
+ * How the browser is launched. The defaults suit the hosted runner, whose container cannot use Chrome's sandbox.
+ * Without `headless`, `RUNNER_HEADLESS` decides.
+ */
+export const BrowserSettings = Context.Reference<{ readonly headless?: boolean; readonly sandbox: boolean }>(
+  'audit/core/BrowserSettings',
+  { defaultValue: () => ({ sandbox: false }) },
+);
+
+export class BrowserLaunchError extends Data.TaggedError('BrowserLaunchError')<{
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
 
 export const RunnerContext = Effect.fn('runner.audit.acquireContext')(function* ({
   defaultViewport,
@@ -8,18 +22,22 @@ export const RunnerContext = Effect.fn('runner.audit.acquireContext')(function* 
   defaultViewport: Viewport;
   userAgent: string;
 }) {
-  const headless = yield* Config.Boolean('RUNNER_HEADLESS').pipe(Config.withDefault(false));
+  const settings = yield* BrowserSettings;
+  const headless = settings.headless ?? (yield* Config.Boolean('RUNNER_HEADLESS').pipe(Config.withDefault(false)));
   const testCertificateSpki = yield* Config.String('TEST_HTTPS_CERT_SPKI').pipe(Config.option);
   const args = [
-    '--no-sandbox',
-    '--disable-setuid-sandbox',
+    ...(settings.sandbox ? [] : ['--no-sandbox', '--disable-setuid-sandbox']),
     ...Option.match(testCertificateSpki, {
       onNone: () => [],
       onSome: (spki) => [`--ignore-certificate-errors-spki-list=${spki}`],
     }),
   ];
   const browser = yield* Effect.acquireRelease(
-    Effect.promise(() => launch({ headless, args, defaultViewport })),
+    Effect.tryPromise({
+      try: () => launch({ headless, args, defaultViewport }),
+      catch: (cause) =>
+        new BrowserLaunchError({ message: cause instanceof Error ? cause.message : 'Chrome did not start.', cause }),
+    }),
     (browser: Browser) => Effect.promise(() => browser.close()),
   );
 

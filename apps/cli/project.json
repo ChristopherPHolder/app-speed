@@ -1,0 +1,23 @@
+{
+  "name": "cli",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/cli/src",
+  "projectType": "application",
+  "tags": ["type:app", "scope:cli", "runtime:node", "app:cli"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc --noEmit -p apps/cli/tsconfig.app.json"
+      }
+    },
+    "effect:diagnostics": {
+      "options": {
+        "args": ["--tsconfig", "{projectRoot}/tsconfig.app.json"]
+      }
+    },
+    "nx-release-publish": {
+      "dependsOn": ["build"]
+    }
+  }
+}

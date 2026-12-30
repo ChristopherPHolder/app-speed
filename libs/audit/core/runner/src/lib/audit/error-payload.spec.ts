@@ -1,6 +1,6 @@
 import { Cause } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { toErrorPayload } from './process-queue';
+import { toErrorPayload } from './error-payload';
 
 describe('failed run serialization', () => {
   it('preserves diagnostics and partial measurements across the runner control plane', () => {

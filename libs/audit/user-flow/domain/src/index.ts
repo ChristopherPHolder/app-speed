@@ -22,3 +22,5 @@ export {
   UserflowStepTypeWithoutStepFlagsLiteral,
 } from './lib/lighthouse-userflow/lighthouse-userflow-step';
 export { UserFlowFailureSchema } from './lib/runtime/failure';
+export { summarizeFlowResult, UserFlowResultSummarySchema } from './lib/runtime/summary';
+export type { UserFlowResultSummary } from './lib/runtime/summary';

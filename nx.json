@@ -181,6 +181,13 @@
       }
     },
     {
+      "plugin": "@nx/rolldown/plugin",
+      "include": ["apps/cli/**/*"],
+      "options": {
+        "buildTargetName": "build"
+      }
+    },
+    {
       "plugin": "@nx/webpack/plugin",
       "options": {
         "buildTargetName": "build",
@@ -243,6 +250,7 @@
       },
       "include": [
         "apps/api/**/*",
+        "apps/cli/**/*",
         "apps/portal/**/*",
         "apps/portal-e2e/**/*",
         "apps/runner/**/*",
@@ -295,6 +303,14 @@
           "repositoryName": "app-speed/runner",
           "groupPreVersionCommand": "pnpm exec nx run runner:docker:build",
           "skipVersionActions": true
+        }
+      },
+      "cli": {
+        "projects": ["cli"],
+        "projectsRelationship": "fixed",
+        "changelog": false,
+        "version": {
+          "currentVersionResolver": "disk"
         }
       }
     },
