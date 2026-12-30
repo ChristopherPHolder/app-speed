@@ -1,0 +1,56 @@
+name: Release CLI
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (show what would be published)
+        required: true
+        type: boolean
+        default: true
+
+env:
+  NODE_VERSION: 24.14.0
+  PNPM_VERSION: 10.11.0
+
+concurrency:
+  group: release-cli
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish CLI
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Tag and GitHub release
+      contents: write
+      # npm trusted publishing: npm accepts this workflow's identity, so there is no token
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+          registry-url: https://registry.npmjs.org
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify CLI
+        run: pnpm exec nx run-many -t lint,test,typecheck -p cli
+      - name: Publish to npm
+        run: pnpm exec nx release publish --group=cli --dryRun=${{ inputs.dry_run }} --outputStyle=static
+      - name: Create GitHub release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          pnpm exec nx release changelog "$(jq -r .version apps/cli/package.json)" --group=cli --git-commit=false --git-tag=true --git-push=true --dryRun=${{ inputs.dry_run }}

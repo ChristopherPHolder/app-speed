@@ -102,4 +102,5 @@ Use [GitHub Issues](https://github.com/ChristopherPHolder/app-speed/issues) to r
 - [Angular secondary entry point conventions](docs/conventions/angular-secondary-entry-points.md)
 - [Production authentication setup](docs/deployment/initial-auth-production.md)
 - [MCP connector for Claude and ChatGPT](docs/deployment/mcp-connector.md)
+- [CLI release](docs/deployment/cli-release.md)
 - [Backend observability](docs/observability-backend.md)

@@ -308,7 +308,13 @@
       "cli": {
         "projects": ["cli"],
         "projectsRelationship": "fixed",
-        "changelog": false,
+        "changelog": {
+          "createRelease": "github",
+          "file": false
+        },
+        "releaseTag": {
+          "pattern": "release/app-speed/{version}"
+        },
         "version": {
           "currentVersionResolver": "disk"
         }
