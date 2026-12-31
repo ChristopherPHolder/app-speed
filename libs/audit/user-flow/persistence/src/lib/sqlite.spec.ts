@@ -127,4 +127,47 @@ describe('SQLite persistence', () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it('fails abandoned runs and leaves recent, queued and finished runs alone', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'audit-abandoned-'));
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const scheduler = yield* UserFlowAuditScheduler;
+          const repo = yield* AuditRepo;
+          const userFlow = yield* UserFlowAuditRepo;
+          const finished = yield* scheduler.schedule(definition);
+          yield* repo.claimNextRun();
+          yield* userFlow.completeSuccess(finished, { flowResult: {}, reportHtml: '' }, 1);
+          const running = yield* scheduler.schedule(definition);
+          yield* repo.claimNextRun();
+          const queued = yield* scheduler.schedule(definition);
+          const error = { name: 'AuditAbandonedError', message: 'stopped', stack: '' };
+
+          expect(yield* repo.failAbandonedRuns(new Date(0), error)).toEqual([]);
+          expect((yield* repo.getRunById(running))?.status).toBe('IN_PROGRESS');
+
+          const later = new Date(Date.now() + 60_000);
+          expect(yield* repo.failAbandonedRuns(later, error)).toEqual([running]);
+          expect((yield* repo.getRunById(running))?.status).toBe('COMPLETE');
+          expect(yield* repo.getResultByRunId(running)).toMatchObject({ status: 'FAILURE', error });
+          expect((yield* repo.getRunById(queued))?.status).toBe('SCHEDULED');
+          expect((yield* repo.getResultByRunId(finished))?.status).toBe('SUCCESS');
+
+          // A runner that reports late cannot replace the recorded failure.
+          const late = yield* Effect.exit(userFlow.completeSuccess(running, { flowResult: {}, reportHtml: '' }, 1));
+          expect(late._tag).toBe('Failure');
+          expect((yield* repo.getResultByRunId(running))?.status).toBe('FAILURE');
+        }).pipe(
+          Effect.provide(live),
+          Effect.provideService(
+            ConfigProvider.ConfigProvider,
+            ConfigProvider.fromUnknown({ SQLITE_PATH: join(directory, 'audit.sqlite') }),
+          ),
+        ),
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });

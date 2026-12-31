@@ -15,6 +15,18 @@ export class BrowserLaunchError extends Data.TaggedError('BrowserLaunchError')<{
   readonly cause: unknown;
 }> {}
 
+/** An unresponsive Chrome must not block the queue or keep using memory, so it is killed if it does not close. */
+const closeBrowser = (browser: Browser) =>
+  Effect.tryPromise(() => browser.close()).pipe(
+    Effect.timeout('10 seconds'),
+    Effect.catch((error) =>
+      Effect.logWarning(`Chrome did not close and will be killed: ${String(error)}`).pipe(
+        Effect.andThen(Effect.sync(() => browser.process()?.kill('SIGKILL'))),
+      ),
+    ),
+    Effect.asVoid,
+  );
+
 export const RunnerContext = Effect.fn('runner.audit.acquireContext')(function* ({
   defaultViewport,
   userAgent,
@@ -38,7 +50,7 @@ export const RunnerContext = Effect.fn('runner.audit.acquireContext')(function* 
       catch: (cause) =>
         new BrowserLaunchError({ message: cause instanceof Error ? cause.message : 'Chrome did not start.', cause }),
     }),
-    (browser: Browser) => Effect.promise(() => browser.close()),
+    closeBrowser,
   );
 
   const page = yield* Effect.promise(() => browser.pages()).pipe(

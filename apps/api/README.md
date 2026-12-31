@@ -20,6 +20,9 @@ Runtime env vars:
 - `DATABASE_URL` (required in production): Postgres connection string for audit persistence.
 - `RUNNER_MANAGER_MODE` (optional): `local`, `manual`, or `aws` (default is hardcoded to `aws`). `manual` is
   reserved for boundary-driven integration tests and does not launch a runner.
+- `AUDIT_ABANDONED_AFTER_MS` (default `900000`): a run still in progress after this time fails, because its runner is
+  gone. Keep it well above the runner's `RUNNER_AUDIT_TIMEOUT_MS`.
+- `AUDIT_ABANDONED_CHECK_INTERVAL_MS` (default `60000`)
 - `DEVTOOLS_URL` (optional)
 
 Database migrations are run through the `api:migrate` Nx target. Set `DATABASE_MIGRATION_URL` when
