@@ -1,0 +1,87 @@
+import { readdir, readFile } from 'node:fs/promises';
+
+import { InstalledAuditFeatures } from '@app-speed/audit/core/api-runtime';
+import { DbClient, QueryError, RecordPersistenceService } from '@app-speed/audit/core/persistence';
+import { USER_FLOW_AUDIT_KIND } from '@app-speed/audit/user-flow/domain';
+import {
+  UserFlowAuditRepo,
+  UserFlowAuditRepoLive,
+  UserFlowAuditScheduler,
+  UserFlowAuditSchedulerLive,
+} from '@app-speed/audit/user-flow/persistence';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { Effect, Layer } from 'effect';
+
+import { InstalledAuditFeaturesLive } from './http/InstalledAuditFeatures';
+
+const migrations = new URL('../migrations/', import.meta.url);
+const lighthouse = { type: 'lighthouse', flowResult: { steps: [] }, reportHtml: '<h1>Report</h1>' };
+
+const recordsLive = Layer.sync(RecordPersistenceService, () => {
+  const records = new Map<string, string>();
+  return {
+    makeRecordKey: (value) => value as never,
+    decodeRecordKey: (value) => Effect.succeed(value as never),
+    put: (key, value) => Effect.sync(() => void records.set(key, value)),
+    get: (key) => Effect.sync(() => records.get(key) ?? null),
+  };
+});
+
+it('stores measurement types and typed results in Postgres', async () => {
+  const client = new PGlite();
+  try {
+    const files = (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort();
+    const migrate = async (names: string[]) => {
+      for (const name of names) await client.exec(await readFile(new URL(name, migrations), 'utf8'));
+    };
+    const added = files.findIndex((name) => name.startsWith('0008_'));
+    await migrate(files.slice(0, added));
+    await client.exec("INSERT INTO audit_templates(kind,title) VALUES ('user-flow','Existing')");
+    await migrate(files.slice(added));
+
+    const db = drizzle(client);
+    const run = (f: (current: never) => unknown) =>
+      Effect.tryPromise({
+        try: async () => f(db as never),
+        catch: (cause) => new QueryError({ message: 'Database operation failed', cause }),
+      });
+    const storage = Layer.merge(Layer.succeed(DbClient)({ run } as never), recordsLive);
+    const repos = Layer.merge(UserFlowAuditRepoLive, UserFlowAuditSchedulerLive).pipe(Layer.provide(storage));
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const features = yield* InstalledAuditFeatures;
+        const repo = yield* UserFlowAuditRepo;
+        const scheduler = yield* UserFlowAuditScheduler;
+        const complete = Effect.fnUntraced(function* (result: unknown) {
+          const id = yield* scheduler.schedule({
+            title: 'New',
+            device: 'mobile',
+            steps: [{ type: 'customStep', step: 'snapshot' }],
+          });
+          yield* features.completeSuccess(USER_FLOW_AUDIT_KIND, id, result, 1);
+          return yield* repo.getResultByRunId(id);
+        });
+
+        const expected = { status: 'SUCCESS', results: [lighthouse] };
+        expect(yield* complete({ results: [lighthouse] })).toEqual(expected);
+        // A runner from before results were typed.
+        const { flowResult, reportHtml } = lighthouse;
+        expect(yield* complete({ flowResult, reportHtml })).toEqual(expected);
+
+        for (const invalid of [{ results: [] }, { results: [{ ...lighthouse, type: 'unknown' }] }, {}])
+          expect((yield* Effect.exit(complete(invalid)))._tag).toBe('Failure');
+      }).pipe(Effect.provide(InstalledAuditFeaturesLive.pipe(Layer.provideMerge(repos)))),
+    );
+
+    expect(
+      (await client.query('SELECT DISTINCT title, measurement_types FROM audit_templates ORDER BY title')).rows,
+    ).toEqual([
+      { title: 'Existing', measurement_types: ['lighthouse'] },
+      { title: 'New', measurement_types: ['lighthouse'] },
+    ]);
+  } finally {
+    await client.close();
+  }
+}, 30000);

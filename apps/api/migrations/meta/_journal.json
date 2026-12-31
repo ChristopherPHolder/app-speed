@@ -57,6 +57,13 @@
       "when": 1794262497473,
       "tag": "0007_audit_run_source",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798715260975,
+      "tag": "0008_audit_measurement_types",
+      "breakpoints": true
     }
   ]
 }

@@ -157,9 +157,9 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
             yield* requireUserFlowRun(request.params.id);
             const result = yield* userFlowRepo.getResultByRunId(request.params.id);
             if (result === null) return yield* new HttpApiError.NotFound();
-            return result.status === 'SUCCESS'
-              ? ({ status: 'SUCCESS', result: result.flowResult } as const)
-              : ({ status: 'FAILURE', error: normalizeError(result.error) } as const);
+            if (result.status === 'FAILURE') return { status: 'FAILURE', error: normalizeError(result.error) } as const;
+            const lighthouse = result.results.find(({ type }) => type === 'lighthouse');
+            return { status: 'SUCCESS', result: lighthouse?.flowResult } as const;
           }).pipe(
             Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
             Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),
@@ -173,7 +173,9 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
             yield* requireUserFlowRun(request.params.id);
             const result = yield* userFlowRepo.getResultByRunId(request.params.id);
             if (result === null || result.status !== 'SUCCESS') return yield* new HttpApiError.NotFound();
-            return result.reportHtml;
+            const lighthouse = result.results.find(({ type }) => type === 'lighthouse');
+            if (lighthouse === undefined) return yield* new HttpApiError.NotFound();
+            return lighthouse.reportHtml;
           }).pipe(
             Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
             Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),

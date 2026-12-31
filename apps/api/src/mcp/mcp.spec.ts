@@ -367,79 +367,82 @@ describe('App Speed MCP server', () => {
         const repo = yield* UserFlowAuditRepo;
         yield* repo.completeSuccess(
           run,
-          {
-            flowResult: {
-              steps: [
-                {
-                  name: 'Home',
-                  lhr: {
-                    gatherMode: 'navigation',
-                    finalDisplayedUrl: 'https://example.com/',
-                    categories: {
-                      performance: {
-                        score: 0.42,
-                        auditRefs: [
-                          { id: 'largest-contentful-paint', group: 'metrics' },
-                          { id: 'render-blocking-insight', group: 'insights' },
-                          { id: 'image-delivery-insight', group: 'insights' },
-                          { id: 'cache-insight', group: 'insights' },
-                          { id: 'bootup-time', group: 'diagnostics' },
-                        ],
+          [
+            {
+              type: 'lighthouse',
+              flowResult: {
+                steps: [
+                  {
+                    name: 'Home',
+                    lhr: {
+                      gatherMode: 'navigation',
+                      finalDisplayedUrl: 'https://example.com/',
+                      categories: {
+                        performance: {
+                          score: 0.42,
+                          auditRefs: [
+                            { id: 'largest-contentful-paint', group: 'metrics' },
+                            { id: 'render-blocking-insight', group: 'insights' },
+                            { id: 'image-delivery-insight', group: 'insights' },
+                            { id: 'cache-insight', group: 'insights' },
+                            { id: 'bootup-time', group: 'diagnostics' },
+                          ],
+                        },
+                        accessibility: { score: 1 },
                       },
-                      accessibility: { score: 1 },
-                    },
-                    audits: {
-                      'largest-contentful-paint': {
-                        title: 'Largest Contentful Paint',
-                        numericValue: 4200,
-                        displayValue: '4.2 s',
-                        score: 0.3,
-                      },
-                      'render-blocking-resources': {
-                        title: 'Eliminate render-blocking resources',
-                        score: 0.2,
-                        displayValue: 'Potential savings of 900 ms',
-                        details: { type: 'opportunity', overallSavingsMs: 900 },
-                      },
-                      'uses-text-compression': { title: 'Compression', score: 1, details: { type: 'opportunity' } },
-                      // Lighthouse 13 insight and diagnostic audits: table details scored by metric savings.
-                      'render-blocking-insight': {
-                        title: 'Render blocking requests',
-                        score: 0,
-                        scoreDisplayMode: 'metricSavings',
-                        displayValue: 'Est savings of 1,350 ms',
-                        details: { type: 'table', headings: [], items: [] },
-                        metricSavings: { FCP: 1350, LCP: 1200 },
-                      },
-                      'image-delivery-insight': {
-                        title: 'Improve image delivery',
-                        score: 0.5,
-                        scoreDisplayMode: 'metricSavings',
-                        details: { type: 'table', headings: [], items: [] },
-                        metricSavings: { LCP: 0, FCP: 0 },
-                      },
-                      'cache-insight': {
-                        title: 'Use efficient cache lifetimes',
-                        score: 1,
-                        scoreDisplayMode: 'metricSavings',
-                        details: { type: 'table', headings: [], items: [] },
-                        metricSavings: { LCP: 0, FCP: 0 },
-                      },
-                      'bootup-time': {
-                        title: 'Reduce JavaScript execution time',
-                        score: 0,
-                        scoreDisplayMode: 'metricSavings',
-                        displayValue: '2.1 s',
-                        details: { type: 'table', headings: [], items: [] },
-                        metricSavings: { TBT: 640 },
+                      audits: {
+                        'largest-contentful-paint': {
+                          title: 'Largest Contentful Paint',
+                          numericValue: 4200,
+                          displayValue: '4.2 s',
+                          score: 0.3,
+                        },
+                        'render-blocking-resources': {
+                          title: 'Eliminate render-blocking resources',
+                          score: 0.2,
+                          displayValue: 'Potential savings of 900 ms',
+                          details: { type: 'opportunity', overallSavingsMs: 900 },
+                        },
+                        'uses-text-compression': { title: 'Compression', score: 1, details: { type: 'opportunity' } },
+                        // Lighthouse 13 insight and diagnostic audits: table details scored by metric savings.
+                        'render-blocking-insight': {
+                          title: 'Render blocking requests',
+                          score: 0,
+                          scoreDisplayMode: 'metricSavings',
+                          displayValue: 'Est savings of 1,350 ms',
+                          details: { type: 'table', headings: [], items: [] },
+                          metricSavings: { FCP: 1350, LCP: 1200 },
+                        },
+                        'image-delivery-insight': {
+                          title: 'Improve image delivery',
+                          score: 0.5,
+                          scoreDisplayMode: 'metricSavings',
+                          details: { type: 'table', headings: [], items: [] },
+                          metricSavings: { LCP: 0, FCP: 0 },
+                        },
+                        'cache-insight': {
+                          title: 'Use efficient cache lifetimes',
+                          score: 1,
+                          scoreDisplayMode: 'metricSavings',
+                          details: { type: 'table', headings: [], items: [] },
+                          metricSavings: { LCP: 0, FCP: 0 },
+                        },
+                        'bootup-time': {
+                          title: 'Reduce JavaScript execution time',
+                          score: 0,
+                          scoreDisplayMode: 'metricSavings',
+                          displayValue: '2.1 s',
+                          details: { type: 'table', headings: [], items: [] },
+                          metricSavings: { TBT: 640 },
+                        },
                       },
                     },
                   },
-                },
-              ],
+                ],
+              },
+              reportHtml: '<h1>Report</h1>',
             },
-            reportHtml: '<h1>Report</h1>',
-          },
+          ],
           1000,
         );
       }),

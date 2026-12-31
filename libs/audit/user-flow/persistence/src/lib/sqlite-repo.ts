@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { Clock, Effect, Layer, Option, Schema } from 'effect';
+import { Clock, Effect, Layer, Match, Option, Schema } from 'effect';
 
 import {
   sqliteAuditResultTable as auditResultTable,
@@ -13,11 +13,9 @@ import {
   RecordPersistenceError,
   RecordPersistenceService,
 } from '@app-speed/audit/core/persistence';
+import type { CompletedMeasurements } from '@app-speed/audit/user-flow/domain';
 
 import { userFlowAuditResultTable, userFlowAuditTemplateTable } from './sqlite-schema';
-
-export type UserFlowAuditResult =
-  { status: 'SUCCESS'; flowResult: unknown; reportHtml: string } | { status: 'FAILURE'; error: unknown };
 
 import { UserFlowAuditRepo } from './repo';
 
@@ -90,30 +88,47 @@ const getResultByRunId = Effect.fn('db.userFlow.getResultByRunId')(function* (id
     Effect.mapError((cause) => new QueryError({ message: 'Failed to parse stored Lighthouse result.', cause })),
   );
   const reportHtml = yield* getRecord(records, reportHtmlRecordKey, 'Stored Lighthouse report is missing.');
-  return { status: 'SUCCESS' as const, flowResult, reportHtml };
+  const results: CompletedMeasurements = [{ type: 'lighthouse', flowResult, reportHtml }];
+  return { status: 'SUCCESS' as const, results };
 });
 
 const completeSuccess = Effect.fn('db.userFlow.completeSuccess')(function* (
   id: AuditRunId,
-  result: { flowResult: unknown; reportHtml: string },
+  results: CompletedMeasurements,
   durationMs: number,
 ) {
   const db = yield* SqliteDbClient;
   const records = yield* RecordPersistenceService;
   const now = new Date(yield* Clock.currentTimeMillis);
   const resultId = randomUUID();
-  const flowResultRecordKey = records.makeRecordKey(`user-flow-result:${id}`);
-  const reportHtmlRecordKey = records.makeRecordKey(`user-flow-report:${id}`);
-  const serializedFlowResult = yield* encodeJsonRecord(result.flowResult).pipe(
-    Effect.mapError((cause) => new QueryError({ message: 'Failed to serialize Lighthouse result.', cause })),
+  const lighthouse = yield* Effect.forEach(results, (result) =>
+    Match.value(result).pipe(
+      Match.discriminatorsExhaustive('type')({
+        lighthouse: ({ flowResult, reportHtml }) =>
+          encodeJsonRecord(flowResult).pipe(
+            Effect.mapError((cause) => new QueryError({ message: 'Failed to serialize Lighthouse result.', cause })),
+            Effect.map((serializedFlowResult) => ({
+              row: {
+                resultId,
+                flowResultRecordKey: records.makeRecordKey(`user-flow-result:${id}`),
+                reportHtmlRecordKey: records.makeRecordKey(`user-flow-report:${id}`),
+              },
+              serializedFlowResult,
+              reportHtml,
+            })),
+          ),
+      }),
+    ),
   );
 
   yield* db.run((client) =>
     client.transaction(async (tx) => {
-      await tx.run(sql`INSERT INTO records (key, value) VALUES (${flowResultRecordKey}, ${serializedFlowResult})
-        ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
-      await tx.run(sql`INSERT INTO records (key, value) VALUES (${reportHtmlRecordKey}, ${result.reportHtml})
-        ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+      for (const { row, serializedFlowResult, reportHtml } of lighthouse) {
+        await tx.run(sql`INSERT INTO records (key, value) VALUES (${row.flowResultRecordKey}, ${serializedFlowResult})
+          ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+        await tx.run(sql`INSERT INTO records (key, value) VALUES (${row.reportHtmlRecordKey}, ${reportHtml})
+          ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+      }
       await tx
         .update(auditRunTable)
         .set({
@@ -130,11 +145,7 @@ const completeSuccess = Effect.fn('db.userFlow.completeSuccess')(function* (
         error: null,
         createdAt: now,
       });
-      await tx.insert(userFlowAuditResultTable).values({
-        resultId,
-        flowResultRecordKey,
-        reportHtmlRecordKey,
-      });
+      await tx.insert(userFlowAuditResultTable).values(lighthouse.map(({ row }) => row));
     }),
   );
 });
@@ -148,8 +159,8 @@ export const SqliteUserFlowAuditRepoLive = Layer.effect(UserFlowAuditRepo)(
     return {
       getDefinition: (templateId: AuditTemplateId) => provide(getDefinition(templateId)),
       getResultByRunId: (id: AuditRunId) => provide(getResultByRunId(id)),
-      completeSuccess: (id: AuditRunId, result: { flowResult: unknown; reportHtml: string }, durationMs: number) =>
-        provide(completeSuccess(id, result, durationMs)),
+      completeSuccess: (id: AuditRunId, results: CompletedMeasurements, durationMs: number) =>
+        provide(completeSuccess(id, results, durationMs)),
     };
   }),
 );

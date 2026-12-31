@@ -13,6 +13,9 @@ export const AuditErrorSchema = Schema.Struct({
   message: Schema.String,
   stack: Schema.String,
   diagnostics: Schema.optional(ReplayDiagnosticsSchema),
+  /** Typed results of the measurements that finished before the failure. */
+  partialResults: Schema.optional(Schema.Array(Schema.Unknown)),
+  /** Replaced by `partialResults`. Runners that have not been updated still send it. */
   partialResult: Schema.optional(Schema.Unknown),
 });
 

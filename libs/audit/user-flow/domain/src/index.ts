@@ -21,6 +21,18 @@ export {
   UserflowStepTypeWithStepFlagsLiteral,
   UserflowStepTypeWithoutStepFlagsLiteral,
 } from './lib/lighthouse-userflow/lighthouse-userflow-step';
-export { UserFlowFailureSchema } from './lib/runtime/failure';
-export { summarizeFlowResult, UserFlowResultSummarySchema } from './lib/runtime/summary';
+export { getPartialResults, UserFlowFailureSchema } from './lib/runtime/failure';
+export {
+  CompletedMeasurementsSchema,
+  MeasurementResultSchema,
+  MeasurementTypeSchema,
+  measurementTypes,
+} from './lib/runtime/measurement';
+export type {
+  CompletedMeasurement,
+  CompletedMeasurements,
+  MeasurementResult,
+  MeasurementType,
+} from './lib/runtime/measurement';
+export { summarizeFlowResult, summarizeResults, UserFlowResultSummarySchema } from './lib/runtime/summary';
 export type { UserFlowResultSummary } from './lib/runtime/summary';

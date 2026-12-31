@@ -1,0 +1,1 @@
+ALTER TABLE "audit_templates" ADD COLUMN "measurement_types" jsonb DEFAULT '["lighthouse"]'::jsonb NOT NULL;

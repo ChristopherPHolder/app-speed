@@ -53,6 +53,7 @@ const listRunsPage = Effect.fn('db.auditHistory.listPage')(function* (params: {
         id: auditRunTable.id,
         kind: auditTemplateTable.kind,
         title: auditTemplateTable.title,
+        measurementTypes: auditTemplateTable.measurementTypes,
         source: auditRunTable.source,
         clientName: auditRunTable.clientName,
         status: auditRunTable.status,

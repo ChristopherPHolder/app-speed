@@ -165,7 +165,11 @@ describe('project audit isolation over HTTP', () => {
     await runtime.runPromise(
       Effect.gen(function* () {
         const repo = yield* UserFlowAuditRepo;
-        yield* repo.completeSuccess(id, { flowResult: { steps: [] }, reportHtml: '<h1>Private report</h1>' }, 1);
+        yield* repo.completeSuccess(
+          id,
+          [{ type: 'lighthouse', flowResult: { steps: [] }, reportHtml: '<h1>Private report</h1>' }],
+          1,
+        );
       }),
     );
     await schedule(projectB, 'admin');

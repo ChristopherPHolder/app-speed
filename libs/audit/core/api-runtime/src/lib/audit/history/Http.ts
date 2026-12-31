@@ -130,6 +130,7 @@ export const historyHandler = (kind: AuditKind | null) =>
           kind: run.kind,
           auditId: run.id,
           title: run.title,
+          measurementTypes: run.measurementTypes,
           source: run.source,
           clientName: run.clientName,
           status: run.status,
