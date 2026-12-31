@@ -6,7 +6,6 @@ import {
   sqliteAuditResultTable as auditResultTable,
   sqliteAuditRunTable as auditRunTable,
   SqliteDbClient,
-  QueryError,
   type AuditRunId,
   type AuditTemplateId,
   RecordPersistenceService,

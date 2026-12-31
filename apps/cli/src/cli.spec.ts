@@ -183,7 +183,7 @@ describe('app-speed audit', () => {
     const { code, stdout } = await run(['audit', file, '-o', output], { traces: [recorded], result: null });
 
     expect(code).toBe(0);
-    expect(stdout).toMatch(/\nCheckout\n  Trace of 12\.3 s · 2\.3 MB\n\nTrace {3}\S+trace-1\.json\.gz$/);
+    expect(stdout).toMatch(/\nCheckout\n {2}Trace of 12\.3 s · 2\.3 MB\n\nTrace {3}\S+trace-1\.json\.gz$/);
     expect(await readdir(output)).toEqual(['trace-1.json.gz']);
     expect(await readFile(join(output, 'trace-1.json.gz'), 'utf8')).toBe('trace');
   });

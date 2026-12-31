@@ -44,5 +44,5 @@ export const measurementProblem = (steps: ReadonlyArray<AnyStep>): string | null
   }
 
   if (trace !== null) return `Step ${trace}: add a step that stops this trace`;
-  return measures ? null : 'Requires at least one audit step';
+  return measures ? null : 'Add an audit step or a trace';
 };

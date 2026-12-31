@@ -18,6 +18,8 @@ import { InstalledAuditFeaturesLive } from './http/InstalledAuditFeatures';
 const migrations = new URL('../migrations/', import.meta.url);
 const lighthouse = { type: 'lighthouse', flowResult: { steps: [] }, reportHtml: '<h1>Report</h1>' };
 
+const trace = { type: 'trace', name: 'Home', file: 'file-1', sizeBytes: 10, durationMs: 20 };
+
 const recordsLive = Layer.sync(RecordPersistenceService, () => {
   const records = new Map<string, string>();
   return {
@@ -66,6 +68,9 @@ it('stores measurement types and typed results in Postgres', async () => {
 
         const expected = { status: 'SUCCESS', results: [lighthouse] };
         expect(yield* complete({ results: [lighthouse] })).toEqual(expected);
+        const mixed = { results: [trace, lighthouse] };
+        expect(yield* complete(mixed)).toEqual({ status: 'SUCCESS', ...mixed });
+        expect(yield* complete({ results: [trace] })).toEqual({ status: 'SUCCESS', results: [trace] });
         // A runner from before results were typed.
         const { flowResult, reportHtml } = lighthouse;
         expect(yield* complete({ flowResult, reportHtml })).toEqual(expected);

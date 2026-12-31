@@ -17,7 +17,7 @@ describe('measurementProblem', () => {
   });
 
   it.each([
-    [['navigate'], 'Requires at least one audit step'],
+    [['navigate'], 'Add an audit step or a trace'],
     [['navigate', 'startTrace', 'navigate'], 'Step 2: add a step that stops this trace'],
     [['snapshot', 'stopTrace'], 'Step 2: there is no trace to stop'],
     [['startTrace', 'startTrace', 'stopTrace'], 'Step 2: stop the trace from step 1 before starting another'],
