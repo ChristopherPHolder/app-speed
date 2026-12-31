@@ -9,7 +9,7 @@ const makeRecordKey = (value: string): RecordKey => Schema.decodeUnknownSync(Rec
 
 export const AwsS3RecordPersistenceService = Layer.effect(RecordPersistenceService)(
   Effect.gen(function* () {
-    const { bucket, client } = yield* makeRecordBucket;
+    const { bucket, client } = yield* makeRecordBucket();
 
     return {
       makeRecordKey,

@@ -7,7 +7,10 @@ import { AuditFileStore, AuditFileStoreError } from './service';
 
 export const AwsS3AuditFileStoreLive = Layer.effect(AuditFileStore)(
   Effect.gen(function* () {
-    const { bucket, client } = yield* makeRecordBucket;
+    const { bucket, client } = yield* makeRecordBucket({
+      // The SDK adds its default checksum by reading the whole stream into memory, however fast S3 accepts it.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+    });
     const failed = (operation: 'put' | 'get') => (cause: unknown) => new AuditFileStoreError({ operation, cause });
     const keyOf = ({ auditId, file }: { auditId: string; file: string }) => `audit-file:${auditId}:${file}`;
 

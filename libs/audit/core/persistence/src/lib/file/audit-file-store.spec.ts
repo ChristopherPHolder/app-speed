@@ -64,10 +64,12 @@ describe('audit files on disk', () => {
 describe('audit files in S3', () => {
   const objects = new Map<string, Buffer>();
   const uploads: Array<Record<string, unknown>> = [];
+  let beforeReading = () => Promise.resolve();
   const server = createServer(async (request, response) => {
     const path = String(request.url).split('?')[0];
     if (request.method === 'PUT') {
       uploads.push(request.headers);
+      await beforeReading();
       objects.set(path, Buffer.concat(await request.toArray()));
       return void response.end();
     }
@@ -111,6 +113,27 @@ describe('audit files in S3', () => {
     expect([...objects.keys()].map(decodeURIComponent)).toEqual(['/records/audit-file:audit-1:trace']);
     expect(uploads[0]['x-amz-decoded-content-length'] ?? uploads[0]['content-length']).toBe('5');
     expect([...objects.values()][0].includes(bytes.subarray(0, 3))).toBe(true);
+  });
+
+  it('reads an upload only as fast as S3 accepts it', async () => {
+    const megabyte = new Uint8Array(1024 * 1024);
+    const megabytes = 64;
+    let read = 0;
+    let readBeforeS3 = 0;
+    beforeReading = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      readBeforeS3 = read;
+    };
+    const content = Stream.range(1, megabytes).pipe(
+      Stream.rechunk(1),
+      Stream.map(() => {
+        read += 1;
+        return megabyte;
+      }),
+    );
+    await run(Effect.flatMap(AuditFileStore, ({ put }) => put(key, content, megabytes * megabyte.length)));
+    expect(read).toBe(megabytes);
+    expect(readBeforeS3).toBeLessThan(megabytes / 2);
   });
 
   it('streams a download and reports a missing file', async () => {

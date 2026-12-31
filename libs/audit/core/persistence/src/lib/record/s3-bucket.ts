@@ -1,4 +1,4 @@
-import { NoSuchKey, S3Client } from '@aws-sdk/client-s3';
+import { NoSuchKey, S3Client, type S3ClientConfig } from '@aws-sdk/client-s3';
 import { Config, Effect, Option, Schema } from 'effect';
 
 import { AwsRegionSchema, RecordKeySchema, RecordPersistenceBucketSchema } from './schema';
@@ -27,12 +27,12 @@ const resolveAwsRegion = Effect.gen(function* () {
 });
 
 /** The private bucket that records and audit files share. */
-export const makeRecordBucket = Effect.gen(function* () {
+export const makeRecordBucket = Effect.fnUntraced(function* (options?: S3ClientConfig) {
   const bucket = yield* recordPersistenceBucketConfig.pipe(
     Config.map(Schema.decodeUnknownSync(RecordPersistenceBucketSchema)),
   );
   const region = yield* resolveAwsRegion;
-  return { bucket, client: new S3Client({ region }) };
+  return { bucket, client: new S3Client({ ...options, region }) };
 });
 
 export const isMissingObject = (error: unknown) =>
