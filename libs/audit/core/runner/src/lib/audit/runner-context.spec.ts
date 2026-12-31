@@ -35,4 +35,15 @@ describe('RunnerContext', () => {
     const error = await Effect.runPromise(Effect.flip(open));
     expect(error).toMatchObject({ _tag: 'BrowserLaunchError', message: 'Could not find Chrome' });
   });
+
+  it('kills Chrome when it does not close', async () => {
+    const kill = vi.fn();
+    vi.mocked(launch).mockResolvedValue({
+      pages: async () => [page],
+      close: () => Promise.reject(new Error('Protocol error')),
+      process: () => ({ kill }),
+    } as never);
+    await Effect.runPromise(open);
+    expect(kill).toHaveBeenCalledWith('SIGKILL');
+  });
 });

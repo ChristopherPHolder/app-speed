@@ -22,6 +22,7 @@ The CLI attempts to follow SOLID principles and Object-Oriented Programing.
 - `RUNNER_API_BASE_URL` (default `http://localhost:3000/api`)
 - `RUNNER_ID` (default `local-<pid>`)
 - `RUNNER_HEADLESS` (default `false`)
+- `RUNNER_AUDIT_TIMEOUT_MS` (default `600000`): an audit that takes longer is stopped and fails
 
 ### Dependency Inversion Principle (DIP)
 

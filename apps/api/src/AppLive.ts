@@ -3,6 +3,7 @@ import { WorkspaceStore } from '@app-speed/workspace/api-runtime';
 import { Effect, Layer, Option } from 'effect';
 import { DevTools } from 'effect/devtools';
 import {
+  AbandonedRunReaperLive,
   AwsRunnerManagerLive,
   LocalRunnerManagerLive,
   ManualRunnerManagerLive,
@@ -74,7 +75,7 @@ export const makeMainLayer = (workspaceServices: Layer.Layer<Identity | Workspac
       const WithUserFlowScheduler = Layer.provideMerge(InstalledAuditFeaturesLive, BaseLayer);
       const WithRunnerManager = Layer.provideMerge(RunnerManagerLive, WithUserFlowScheduler);
       const AppLayer = Layer.provideMerge(RunnerLifecycleLive, WithRunnerManager);
-      const RuntimeLayer = Layer.mergeAll(HttpLive, RunnerIdleReaperLive);
+      const RuntimeLayer = Layer.mergeAll(HttpLive, RunnerIdleReaperLive, AbandonedRunReaperLive);
 
       return Layer.provide(RuntimeLayer, AppLayer);
     }),

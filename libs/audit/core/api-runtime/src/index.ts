@@ -4,6 +4,7 @@ export { AuditMcpLive, AuditMcpToolkit, PortalLinks, mcpAuditProject } from './l
 export { historyHandler, scopedHistoryHandler } from './lib/audit/history/Http';
 export { HealthGroupLive } from './lib/health/Http';
 export { RunnerGroupLive } from './lib/runner/Http';
+export { AbandonedRunReaperLive } from './lib/runner/AbandonedRunReaper';
 export { AwsRunnerManagerLive } from './lib/runner/AwsRunnerManager';
 export { LocalRunnerManagerLive } from './lib/runner/LocalRunnerManager';
 export { ManualRunnerManagerLive } from './lib/runner/ManualRunnerManager';

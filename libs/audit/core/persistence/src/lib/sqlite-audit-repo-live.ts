@@ -183,6 +183,32 @@ const completeFailure = Effect.fn('db.auditRun.completeFailure')(function* (
   );
 });
 
+const failAbandonedRuns = Effect.fn('db.auditRun.failAbandoned')(function* (startedBefore: Date, error: unknown) {
+  const db = yield* SqliteDbClient;
+  const now = new Date(yield* Clock.currentTimeMillis);
+  return yield* db.run((client) =>
+    client.transaction(async (tx) => {
+      const abandoned = await tx
+        .update(auditRunTable)
+        .set({ status: 'COMPLETE', completedAt: now, updatedAt: now })
+        .where(and(eq(auditRunTable.status, 'IN_PROGRESS'), lt(auditRunTable.startedAt, startedBefore)))
+        .returning({ id: auditRunTable.id });
+      if (abandoned.length === 0) return [];
+
+      await tx.insert(auditResultTable).values(
+        abandoned.map(({ id }) => ({
+          id: randomUUID(),
+          runId: id,
+          status: 'FAILURE' as const,
+          error,
+          createdAt: now,
+        })),
+      );
+      return abandoned.map(({ id }) => id);
+    }),
+  );
+});
+
 export const SqliteAuditRepoLive = Layer.effect(AuditRepo)(
   Effect.gen(function* () {
     const db = yield* SqliteDbClient;
@@ -196,6 +222,7 @@ export const SqliteAuditRepoLive = Layer.effect(AuditRepo)(
       getResultByRunId: (id: AuditRunId) => provideDb(getResultByRunId(id)),
       completeFailure: (id: AuditRunId, error: unknown, durationMs: number) =>
         provideDb(completeFailure(id, error, durationMs)),
+      failAbandonedRuns: (startedBefore: Date, error: unknown) => provideDb(failAbandonedRuns(startedBefore, error)),
     };
   }),
 );

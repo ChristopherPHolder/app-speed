@@ -189,9 +189,11 @@ The Angular app uses HTTP for submission and SSE for status updates.
 
 ## Failure Handling
 
-- Runner crash: runs remain `SCHEDULED` or `IN_PROGRESS` and can be reclaimed after a timeout.
+- Slow or hanging audit: the runner stops it after 10 minutes and reports a failure.
+- Result cannot be reported: the runner retries, then reports a failure instead, and continues with the queue.
+- Runner crash, redeployment or lost connection: the API fails runs that are still `IN_PROGRESS` 15 minutes after they
+  started. Runs are not retried automatically. Queued runs stay `SCHEDULED` for the next runner.
 - Duplicate results: `completeRun` should be idempotent for a run id.
-- Runner heartbeats allow the API to detect stalled runners and re-queue work if needed.
 
 ## Observability
 
