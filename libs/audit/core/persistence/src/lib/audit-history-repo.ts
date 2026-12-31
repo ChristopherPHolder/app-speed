@@ -11,6 +11,7 @@ export class AuditHistoryRepo extends Context.Service<
       projectId?: string | null;
       search?: string | null;
       outcome?: 'SUCCESS' | 'FAILURE' | null;
+      measurementType?: string | null;
       limit: number;
       cursor: AuditRunListCursor | null;
       status: ReadonlyArray<AuditStatus> | null;

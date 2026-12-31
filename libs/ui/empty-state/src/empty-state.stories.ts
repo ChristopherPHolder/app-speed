@@ -40,7 +40,7 @@ export const NoResults: Story = {
   render: () => ({
     template: `
       <ui-empty-state heading="No audits found" icon="search_off">
-        Try another title or audit ID, or change the status and outcome filters.
+        Try another title or audit ID, or change the filters.
       </ui-empty-state>
     `,
   }),

@@ -18,6 +18,7 @@ const listRunsPage = Effect.fn('db.auditHistory.listPage')(function* (params: {
   projectId?: string | null;
   search?: string | null;
   outcome?: 'SUCCESS' | 'FAILURE' | null;
+  measurementType?: string | null;
   limit: number;
   cursor: AuditRunListCursor | null;
   status: ReadonlyArray<AuditStatus> | null;
@@ -36,6 +37,9 @@ const listRunsPage = Effect.fn('db.auditHistory.listPage')(function* (params: {
         )
       : undefined,
     params.outcome ? and(eq(auditRunTable.status, 'COMPLETE'), eq(auditResultTable.status, params.outcome)) : undefined,
+    params.measurementType
+      ? sql`exists (select 1 from json_each(${auditTemplateTable.measurementTypes}) where value = ${params.measurementType})`
+      : undefined,
     params.status && params.status.length > 0 ? inArray(auditRunTable.status, params.status) : undefined,
     params.kind ? eq(auditTemplateTable.kind, params.kind) : undefined,
     params.cursor
@@ -104,6 +108,7 @@ export const SqliteAuditHistoryRepoLive = Layer.effect(AuditHistoryRepo)(
         projectId?: string | null;
         search?: string | null;
         outcome?: 'SUCCESS' | 'FAILURE' | null;
+        measurementType?: string | null;
         limit: number;
         cursor: AuditRunListCursor | null;
         status: ReadonlyArray<AuditStatus> | null;

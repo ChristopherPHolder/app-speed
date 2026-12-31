@@ -65,6 +65,11 @@ type Story = StoryObj<AuditHistoryTableComponent>;
 
 export const Default: Story = {};
 
+/** Only audits with a trace, also when they record Lighthouse too. */
+export const TracesOnly: Story = {
+  args: { runs: sampleRuns.slice(1), measurementType: 'trace', hasNextPage: false },
+};
+
 export const Loading: Story = {
   args: {
     loading: true,

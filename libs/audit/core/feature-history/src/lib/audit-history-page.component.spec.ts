@@ -179,6 +179,28 @@ describe('AuditHistoryPageComponent', () => {
     });
   });
 
+  it('filters by measurement type together with the other filters', () => {
+    component.goToNextPage();
+    component.changeOutcome('SUCCESS');
+    component.changeMeasurementType('trace');
+    expect(component.hasPreviousPage()).toBe(false);
+    component.goToNextPage();
+    expect(listHistory).toHaveBeenLastCalledWith('/api/audits/user-flow/history', {
+      limit: 25,
+      cursor: 'cursor-2',
+      status: undefined,
+      outcome: 'SUCCESS',
+      measurementType: 'trace',
+    });
+    component.changeMeasurementType(null);
+    expect(listHistory).toHaveBeenLastCalledWith('/api/audits/user-flow/history', {
+      limit: 25,
+      cursor: null,
+      status: undefined,
+      outcome: 'SUCCESS',
+    });
+  });
+
   it('ignores older responses when a newer filter request is pending', () => {
     const older = new Subject<AuditHistoryPage>();
     const newer = new Subject<AuditHistoryPage>();

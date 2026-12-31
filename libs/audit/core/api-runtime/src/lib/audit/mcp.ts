@@ -78,12 +78,17 @@ const AuditSummary = Schema.Struct({
 export const ListAudits = Tool.make('list_audits', {
   description:
     'Lists audit runs, newest first, for a project or for Public View. Supports search by title or audit ID, ' +
-    'status and outcome filters, and cursor pagination.',
+    'status, outcome and measurement type filters, and cursor pagination.',
   parameters: Schema.Struct({
     projectId: ProjectIdParameter,
     search: Schema.optional(Schema.String.annotate({ description: 'Matches audit titles or IDs.' })),
     status: Schema.optional(Schema.Array(RunStatus)),
     outcome: Schema.optional(ResultStatus),
+    measurementType: Schema.optional(
+      Schema.String.annotate({
+        description: 'Keeps audits that record this. User-flow audits record `lighthouse`, `trace` or both.',
+      }),
+    ),
     limit: Schema.optional(Schema.Finite.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100 }))),
     cursor: Schema.optional(Schema.String.annotate({ description: 'nextCursor from a previous page.' })),
   }),
@@ -139,6 +144,7 @@ export const AuditMcpToolsLive = AuditMcpToolkit.toLayer(
             query: {
               search: params.search,
               outcome: params.outcome,
+              measurementType: params.measurementType,
               limit: params.limit === undefined ? undefined : String(params.limit),
               cursor: params.cursor,
               status: params.status && params.status.length > 0 ? params.status.join(',') : undefined,

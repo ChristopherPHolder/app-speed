@@ -123,7 +123,17 @@ export const historyHandler = (kind: AuditKind | null) =>
       const cursor = yield* decodeCursor(request.query.cursor);
       const search = yield* parseSearch(request.query.search);
       const outcome = yield* parseOutcome(request.query.outcome);
-      const page = yield* repo.listRunsPage({ limit, cursor, status, kind, search, outcome, projectId });
+      const measurementType = request.query.measurementType?.trim() || null;
+      const page = yield* repo.listRunsPage({
+        limit,
+        cursor,
+        status,
+        kind,
+        search,
+        outcome,
+        measurementType,
+        projectId,
+      });
 
       return {
         items: page.items.map((run) => ({
