@@ -1,6 +1,6 @@
 import { Cause, Console, Effect, Option, Schema } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
-import { BrowserSettings, toErrorPayload } from '@app-speed/audit/core/runner';
+import { AuditFiles, BrowserSettings, toErrorPayload } from '@app-speed/audit/core/runner';
 import {
   getPartialResults,
   summarizeResults,
@@ -16,7 +16,8 @@ import {
   defaultOutputDirectory,
   formatSummary,
   prepareOutputDirectory,
-  saveResult,
+  localAuditFiles,
+  saveResults,
   type SavedFiles,
 } from './audit-output';
 import { AuditFailed } from './errors';
@@ -33,25 +34,34 @@ const describeFailure = ({ message, diagnostics }: Failure) => {
   return step ? `Step ${step.stepOrdinal} (${step.stepType}) failed. ${message}` : message;
 };
 
-const printFiles = Effect.fn('printFiles')(function* ({ report, result }: SavedFiles) {
-  yield* Console.log(`\n${report === null ? '' : `Report  ${report}\n`}Result  ${result}`);
+const printFiles = Effect.fn('printFiles')(function* ({ report, result, traces }: SavedFiles) {
+  const lines = [
+    ...(report === null ? [] : [`Report  ${report}`]),
+    ...(result === null ? [] : [`Result  ${result}`]),
+    ...traces.map((trace) => `Trace   ${trace}`),
+  ];
+  yield* Console.log(`\n${lines.join('\n')}`);
 });
 
 const reportFailure = Effect.fn('reportFailure')(function* (failure: Failure, directory: string, json: boolean) {
   const message = describeFailure(failure);
   const partialResults = getPartialResults(failure);
   const summary = yield* summarizeResults(partialResults).pipe(Effect.orElseSucceed(() => undefined));
-  // The first step can fail before Lighthouse has measured anything.
-  const completed = summary !== undefined && summary.steps.length > 0 ? summary : undefined;
-  const files = completed
-    ? yield* saveResult(directory, { flowResult: partialResults[0].flowResult, reportHtml: null })
-    : undefined;
+  // The first step can fail before anything was measured.
+  const completed = summary !== undefined && summary.steps.length + summary.traces.length > 0 ? summary : undefined;
+  const files = completed ? yield* saveResults(directory, partialResults) : undefined;
 
   if (json) {
     const { diagnostics } = failure;
     yield* Console.log(
       JSON.stringify(
-        { status: 'FAILURE', error: { message, diagnostics }, steps: completed?.steps ?? [], files },
+        {
+          status: 'FAILURE',
+          error: { message, diagnostics },
+          steps: completed?.steps ?? [],
+          traces: completed?.traces ?? [],
+          files,
+        },
         null,
         2,
       ),
@@ -76,6 +86,7 @@ const runAudit = Effect.fn('runAudit')(function* (
     kind: USER_FLOW_AUDIT_KIND,
     definition: audit,
   }).pipe(
+    Effect.provideServiceEffect(AuditFiles, localAuditFiles(directory)),
     Effect.catchCause((cause) =>
       Cause.hasInterrupts(cause)
         ? Effect.interrupt
@@ -86,9 +97,9 @@ const runAudit = Effect.fn('runAudit')(function* (
     ),
   );
 
-  const files = yield* saveResult(directory, results[0]);
+  const files = yield* saveResults(directory, results);
   const summary = yield* summarizeResults(results).pipe(Effect.orDie);
-  if (json) return yield* Console.log(JSON.stringify({ status: 'SUCCESS', steps: summary.steps, files }, null, 2));
+  if (json) return yield* Console.log(JSON.stringify({ status: 'SUCCESS', ...summary, files }, null, 2));
   yield* Console.log(formatSummary(summary));
   yield* printFiles(files);
 });
@@ -99,7 +110,7 @@ export const auditCommand = Command.make(
     file: Argument.File('file').pipe(Argument.withDescription('JSON file that describes the audit')),
     output: Flag.Directory('output').pipe(
       Flag.withAlias('o'),
-      Flag.withDescription('Folder for the report and result (default: app-speed-results/<title>)'),
+      Flag.withDescription('Folder for the results (default: app-speed-results/<title>)'),
       Flag.optional,
     ),
     json: Flag.Boolean('json').pipe(
@@ -125,7 +136,7 @@ export const auditCommand = Command.make(
     );
   }),
 ).pipe(
-  Command.withDescription('Run a user-flow audit on this machine and save its Lighthouse report'),
+  Command.withDescription('Run a user-flow audit on this machine and save its Lighthouse report and traces'),
   Command.withExamples([
     { command: 'app-speed audit checkout.json', description: 'Run an audit' },
     { command: 'app-speed audit checkout.json --headed', description: 'Watch the browser to debug a step' },

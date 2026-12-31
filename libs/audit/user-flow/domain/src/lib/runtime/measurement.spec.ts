@@ -12,6 +12,18 @@ describe('measurementTypes', () => {
     ).toEqual(['lighthouse']);
   });
 
+  it('orders the types by their first step', () => {
+    expect(
+      measurementTypes([
+        { type: 'customStep', step: 'startTrace', name: 'Home' },
+        { type: 'customStep', step: 'stopTrace' },
+        { type: 'customStep', step: 'snapshot' },
+        { type: 'customStep', step: 'startTrace' },
+        { type: 'customStep', step: 'stopTrace' },
+      ]),
+    ).toEqual(['trace', 'lighthouse']);
+  });
+
   it('ignores steps that do not measure anything', () => {
     expect(measurementTypes([{ type: 'navigate', url: 'https://example.com' }])).toEqual([]);
   });

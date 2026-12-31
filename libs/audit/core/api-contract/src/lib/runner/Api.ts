@@ -1,7 +1,7 @@
-import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from 'effect/http-api';
+import { HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Schema } from 'effect';
 
-import { AuditKindSchema } from '@app-speed/audit/core/domain';
+import { AuditKindSchema, MAX_AUDIT_FILE_BYTES } from '@app-speed/audit/core/domain';
 
 import { AuditErrorSchema, AuditId, AuditResultStatusSchema } from '../audit/Audit';
 
@@ -72,6 +72,15 @@ export class RunnerApiGroup extends HttpApiGroup.make('runner')
   .add(
     HttpApiEndpoint.post('complete', '/complete', {
       payload: RunnerCompleteRequestSchema,
+      success: Schema.Struct({ ok: Schema.Literal(true) }),
+      error: [HttpApiError.BadRequestNoContent, HttpApiError.ForbiddenNoContent],
+    }),
+  )
+  .add(
+    // Large files are uploaded before the audit is completed, so the result only refers to them.
+    HttpApiEndpoint.put('storeFile', '/files/:auditId/:file', {
+      params: { auditId: AuditId, file: Schema.String.check(Schema.isUUID()) },
+      payload: HttpApiSchema.StreamUint8Array({ contentType: 'application/gzip', maxBytes: MAX_AUDIT_FILE_BYTES }),
       success: Schema.Struct({ ok: Schema.Literal(true) }),
       error: [HttpApiError.BadRequestNoContent, HttpApiError.ForbiddenNoContent],
     }),

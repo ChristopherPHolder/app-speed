@@ -21,6 +21,9 @@ export { STEP_TYPE } from './lib/step-type';
 export type { StepType } from './lib/step-type';
 export { DEVICE_OPTIONS, DEVICE_TYPE, DeviceSchema } from './lib/shared/device-type';
 export type { DeviceType } from './lib/shared/device-type';
+export { ThrottlingSchema } from './lib/shared/throttling';
+export type { Throttling } from './lib/shared/throttling';
+export { MAX_AUDIT_FILE_BYTES } from './lib/shared/audit-file';
 export { AUDIT_CUSTOM_STEP_TYPE } from './lib/custom-audit-step-type';
 export {
   AddCookieParametersSchema,

@@ -1,4 +1,4 @@
-import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup } from 'effect/http-api';
+import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Schema } from 'effect';
 
 import { UserFlowAuditDefinitionSchema } from '@app-speed/audit/user-flow/domain';
@@ -33,12 +33,24 @@ export const scheduleUserFlowAuditEndpoint = HttpApiEndpoint.post('scheduleUserF
   error: [HttpApiError.BadRequestNoContent, HttpApiError.ForbiddenNoContent],
 });
 
+export const traceByFileEndpoint = HttpApiEndpoint.get('traceByFile', '/:id/traces/:file', {
+  params: { id: AuditId, file: Schema.String.check(Schema.isUUID()) },
+  success: HttpApiSchema.StreamUint8Array({ contentType: 'application/gzip' }),
+  error: [
+    HttpApiError.BadRequestNoContent,
+    HttpApiError.ForbiddenNoContent,
+    HttpApiError.NotFoundNoContent,
+    AuditNotFoundError,
+  ],
+});
+
 export class UserFlowAuditApiGroup extends HttpApiGroup.make('userFlowAudit')
   .add(scheduleUserFlowAuditEndpoint)
   .add(findUserFlowAuditByIdEndpoint)
   .add(watchByIdEndpoint)
   .add(resultByIdEndpoint)
   .add(reportByIdEndpoint)
+  .add(traceByFileEndpoint)
   .add(historyEndpoint)
   .prefix('/audits/user-flow') {}
 

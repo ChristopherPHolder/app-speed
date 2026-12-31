@@ -32,7 +32,7 @@ describe('StepFormGroup', () => {
       ],
     });
 
-    expect(auditForm.value).toEqual({
+    expect(auditForm.toAudit()).toEqual({
       title: 'Checkout audit',
       device: 'mobile',
       timeout: 30000,

@@ -38,7 +38,10 @@ export const runPuppeteerReplay = Effect.fn('runner.replay.execute')((
       let stepName: string | undefined;
       const steps = script.steps.map((step, stepIndex) => {
         if (step.type === 'navigate') targetUrl = safeUrl(step.url);
-        if (step.type === 'customStep' && ['startNavigation', 'startTimespan', 'snapshot'].includes(step.name)) {
+        if (
+          step.type === 'customStep' &&
+          ['startNavigation', 'startTimespan', 'snapshot', 'startTrace'].includes(step.name)
+        ) {
           const parameters = step.parameters as { name?: string } | undefined;
           stepName = parameters?.name;
         }

@@ -2,10 +2,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
-import { ConfigProvider, Effect, Layer, ManagedRuntime, Schema } from 'effect';
+import { ConfigProvider, Effect, Layer, ManagedRuntime, Schema, Stream } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { HttpApi, HttpApiBuilder } from 'effect/http-api';
-import { NodeHttpServer } from '@effect/platform-node';
+import { NodeFileSystem, NodeHttpServer } from '@effect/platform-node';
 import { Identity, SignInRequired } from '@app-speed/platform/identity';
 import { WorkspaceStore, makeWorkspaceSql, runWorkspaceTransaction } from '@app-speed/workspace/api-runtime';
 import { AuditApiGroup, RunnerApiGroup } from '@app-speed/audit/core/api-contract';
@@ -16,7 +16,9 @@ import {
   RunnerLifecycle,
 } from '@app-speed/audit/core/api-runtime';
 import {
+  AuditFileStore,
   AuditRunIdSchema,
+  DiskAuditFileStoreLive,
   SqliteDbClient,
   SqliteAuditRepoLive,
   SqliteAuditHistoryRepoLive,
@@ -35,6 +37,7 @@ const workspaceB = '00000000-0000-4000-8000-000000000002';
 const projectA = '00000000-0000-4000-8000-000000000003';
 const projectB = '00000000-0000-4000-8000-000000000004';
 const projectC = '00000000-0000-4000-8000-000000000005';
+const traceFile = '00000000-0000-4000-8000-00000000000a';
 const definition = {
   title: 'Scoped checkout',
   device: 'mobile',
@@ -57,9 +60,9 @@ class TestApi extends HttpApi.make('api')
 
 const base = Layer.provideMerge(SqliteRecordPersistenceLive, SqliteDbClient.live);
 const repos = Layer.provideMerge(SqliteAuditHistoryRepoLive, Layer.provideMerge(SqliteAuditRepoLive, base));
-const persistence = Layer.provideMerge(
-  SqliteUserFlowAuditRepoLive,
-  Layer.provideMerge(SqliteUserFlowAuditSchedulerLive, repos),
+const persistence = Layer.merge(
+  Layer.provideMerge(SqliteUserFlowAuditRepoLive, Layer.provideMerge(SqliteUserFlowAuditSchedulerLive, repos)),
+  Layer.provide(DiskAuditFileStoreLive, NodeFileSystem.layer),
 );
 
 describe('project audit isolation over HTTP', () => {
@@ -170,6 +173,12 @@ describe('project audit isolation over HTTP', () => {
           [{ type: 'lighthouse', flowResult: { steps: [] }, reportHtml: '<h1>Private report</h1>' }],
           1,
         );
+        const files = yield* AuditFileStore;
+        yield* files.put(
+          { auditId: id, file: traceFile },
+          Stream.succeed(new TextEncoder().encode('private trace')),
+          13,
+        );
       }),
     );
     await schedule(projectB, 'admin');
@@ -180,6 +189,17 @@ describe('project audit isolation over HTTP', () => {
     await runtime?.dispose();
     await db?.close();
     await rm(directory, { recursive: true, force: true });
+  });
+
+  it('serves a trace only to those who can see its audit', async () => {
+    const path = `user-flow/${privateId}/traces/${traceFile}`;
+    const member = await request(path, projectA, 'member');
+    expect(member.status).toBe(200);
+    expect(await member.text()).toBe('private trace');
+    expect((await request(path)).status).toBe(404);
+    expect((await request(path, projectB, 'admin')).status).toBe(404);
+    expect((await request(path, projectA, 'ungranted')).status).toBe(403);
+    expect((await request(`user-flow/${publicId}/traces/${traceFile}`)).status).toBe(404);
   });
 
   it('isolates global and kind-specific histories across projects and workspaces', async () => {

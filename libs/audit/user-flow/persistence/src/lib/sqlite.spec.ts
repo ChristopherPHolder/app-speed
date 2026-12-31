@@ -140,6 +140,38 @@ describe('SQLite persistence', () => {
     }
   });
 
+  it('keeps the order of traces and Lighthouse results', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'audit-traces-'));
+    const trace = { type: 'trace', name: 'Home', file: 'file-1', sizeBytes: 10, durationMs: 20 } as const;
+    const lighthouse = { type: 'lighthouse', flowResult: { score: 1 }, reportHtml: '<h1>report</h1>' } as const;
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const scheduler = yield* UserFlowAuditScheduler;
+          const userFlow = yield* UserFlowAuditRepo;
+          const mixed = yield* scheduler.schedule(definition);
+          yield* userFlow.completeSuccess(mixed, [trace, lighthouse, { ...trace, incomplete: true }], 1);
+          expect(yield* userFlow.getResultByRunId(mixed)).toEqual({
+            status: 'SUCCESS',
+            results: [trace, lighthouse, { ...trace, incomplete: true }],
+          });
+
+          const traceOnly = yield* scheduler.schedule(definition);
+          yield* userFlow.completeSuccess(traceOnly, [trace], 1);
+          expect(yield* userFlow.getResultByRunId(traceOnly)).toEqual({ status: 'SUCCESS', results: [trace] });
+        }).pipe(
+          Effect.provide(live),
+          Effect.provideService(
+            ConfigProvider.ConfigProvider,
+            ConfigProvider.fromUnknown({ SQLITE_PATH: join(directory, 'audit.sqlite') }),
+          ),
+        ),
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('fails abandoned runs and leaves recent, queued and finished runs alone', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'audit-abandoned-'));
     try {

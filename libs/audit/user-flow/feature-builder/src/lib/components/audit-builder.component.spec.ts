@@ -264,8 +264,29 @@ describe('AuditBuilderComponent', () => {
     builderFixture.detectChanges();
 
     expect(submitAudit).not.toHaveBeenCalled();
-    expect(host.querySelector('.action-bar__problem')?.textContent?.trim()).toBe('errorAdd an audit step');
+    expect(host.querySelector('.action-bar__problem')?.textContent?.trim()).toBe('errorAdd an audit step or a trace');
     expect(document.activeElement).toBe(host.querySelector('.steps__add'));
+  });
+
+  it('says which step has to change when a trace overlaps a Lighthouse step', async () => {
+    const submitAudit = vi.fn();
+    const builderFixture = await renderBuilder({ modifying: true, primaryAction: 'analyze' });
+    builderFixture.componentInstance.submitAudit.subscribe(submitAudit);
+    const host: HTMLElement = builderFixture.nativeElement;
+    const form = builderFixture.componentInstance.formGroup;
+
+    form.controls.steps.at(1).get('url')?.setValue('https://example.com');
+    form.addStepAt(0);
+    form.controls.steps.at(0).selectionControl.setValue('startTrace');
+    form.controls.steps.at(0).resetStepControls('startTrace');
+    submitForm(builderFixture);
+    await builderFixture.whenStable();
+    builderFixture.detectChanges();
+
+    expect(submitAudit).not.toHaveBeenCalled();
+    expect(host.querySelector('.action-bar__problem')?.textContent).toContain(
+      'Step 2: stop the trace from step 1 before measuring with Lighthouse',
+    );
   });
 
   it('shows why a run was rejected beside the Run audit button', async () => {

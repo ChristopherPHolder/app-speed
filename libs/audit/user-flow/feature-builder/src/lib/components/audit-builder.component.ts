@@ -36,9 +36,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ToTitleCasePipe } from '@app-speed/audit/core/portal-ui';
 import { EmptyStateActionsDirective, EmptyStateComponent } from '@app-speed/ui/empty-state';
 import { MessageComponent } from '@app-speed/ui/message';
-import { LIGHTHOUSE_AUDIT_STEP_TYPE } from '@app-speed/audit/user-flow/domain';
-
-const AUDIT_STEP_TYPES: ReadonlySet<string> = new Set(Object.values(LIGHTHOUSE_AUDIT_STEP_TYPE));
+import { measurementProblem } from '@app-speed/audit/user-flow/domain';
+import { ThrottlingFieldsComponent } from './throttling-fields.component';
 
 @Component({
   selector: 'ui-audit-builder',
@@ -86,6 +85,7 @@ const AUDIT_STEP_TYPES: ReadonlySet<string> = new Set(Object.values(LIGHTHOUSE_A
                 <mat-error>Enter 1 to 99999.</mat-error>
               }
             </mat-form-field>
+            <ui-throttling-fields [control]="formGroup.controls.throttling" [readonly]="!modifying()" />
           </div>
           <mat-accordion class="flow-steps" [multi]="true">
             @for (step of formGroup.controls.steps.controls; track step) {
@@ -250,7 +250,7 @@ const AUDIT_STEP_TYPES: ReadonlySet<string> = new Set(Object.values(LIGHTHOUSE_A
         padding: var(--ui-space-6);
       }
       .fields {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
       .fields__title {
         grid-column: 1 / -1;
@@ -280,6 +280,7 @@ const AUDIT_STEP_TYPES: ReadonlySet<string> = new Set(Object.values(LIGHTHOUSE_A
     EmptyStateComponent,
     EmptyStateActionsDirective,
     MessageComponent,
+    ThrottlingFieldsComponent,
   ],
   providers: [provideBuilderFormFieldDefaults()],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -325,7 +326,7 @@ export class AuditBuilderComponent implements OnInit {
   public accordion = viewChild.required(MatAccordion);
 
   protected auditValue(): AuditDetails {
-    return this.formGroup.getRawValue() as unknown as AuditDetails;
+    return this.formGroup.toAudit();
   }
 
   /** Appends a step and moves focus to its type, which is the first thing to choose. */
@@ -371,13 +372,13 @@ export class AuditBuilderComponent implements OnInit {
       this.formGroup.controls.title.invalid ||
       this.formGroup.controls.device.invalid ||
       this.formGroup.controls.timeout.invalid ||
+      this.formGroup.controls.throttling.invalid ||
       steps.some((step) => step.invalid || step.selectionControl.invalid)
     ) {
       return 'Fix the highlighted fields';
     }
-    // The schema rejects an audit that measures nothing.
-    if (!steps.some((step) => AUDIT_STEP_TYPES.has(step.selectionControl.value))) return 'Add an audit step';
-    return null;
+    // The schema rejects an audit that measures nothing or whose measurements overlap.
+    return measurementProblem(this.auditValue().steps);
   }
 
   /** Marks every problem, opens the steps that have one and moves focus to the first thing to fix. */

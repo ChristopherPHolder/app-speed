@@ -11,10 +11,13 @@ import {
 } from '@app-speed/audit/core/domain';
 
 import { UserflowRunnerStepSchema, UserflowStepSchema } from './lighthouse-userflow/lighthouse-userflow-step';
+import { measurementProblem } from './measurement-steps';
+import { TraceRunnerStepSchema, TraceStepSchema } from './trace/trace-step';
 
 export const UserFlowAuditStepSchema = Schema.Union([
   PuppeteerReplayStepSchema,
   UserflowStepSchema,
+  TraceStepSchema,
   AuditClearCacheStepSchema,
   AuditAddCookieStepSchema,
   AuditWaitForTimeStepSchema,
@@ -27,6 +30,7 @@ export const UserFlowAuditStepSchema = Schema.Union([
 
 const RunnerStepSchema = Schema.Union([
   UserflowRunnerStepSchema,
+  TraceRunnerStepSchema,
   AuditCustomRunnerStepSchema,
   PuppeteerReplayRunnerStepSchema,
 ]);
@@ -37,9 +41,7 @@ const RunnerStepsSchema = Schema.NonEmptyArray(RunnerStepSchema);
 export const UserFlowAuditDefinitionSchema = Schema.Struct({
   ...AuditDefinitionBaseSchema.fields,
   steps: Schema.NonEmptyArray(UserFlowAuditStepSchema).pipe(
-    Schema.check(
-      Schema.makeFilter((steps) => steps.some(Schema.is(UserflowStepSchema)) || 'Requires at least one audit step'),
-    ),
+    Schema.check(Schema.makeFilter((steps) => measurementProblem(steps) ?? true)),
     Schema.annotate({ title: 'AuditSteps' }),
   ),
 }).pipe(Schema.annotate({ title: 'Audit' }));

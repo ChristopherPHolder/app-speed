@@ -19,6 +19,26 @@ export const LIGHTHOUSE_BADGE_SVG = `
   </svg>
 `;
 
+export const TRACE_BADGE_ICON_NAME = 'trace-badge';
+
+export const TRACE_BADGE_SVG = `
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" focusable="false">
+    <defs>
+      <linearGradient id="trace-badge-gradient" x1="4" y1="3.5" x2="24" y2="24.5" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ecf4ff" />
+        <stop offset="1" stop-color="#bcd9ff" />
+      </linearGradient>
+    </defs>
+    <circle cx="14" cy="14" r="14" fill="url(#trace-badge-gradient)" />
+    <circle cx="14" cy="14" r="13.5" fill="none" stroke="rgba(15, 23, 42, 0.08)" />
+    <g stroke-linecap="round" stroke-width="3">
+      <path d="M7.5 9.5h7" stroke="#1f6fd1" />
+      <path d="M11 14h9.5" stroke="#f47230" />
+      <path d="M15.5 18.5h5" stroke="#00a888" />
+    </g>
+  </svg>
+`;
+
 export const PUPPETEER_BADGE_ICON_NAME = 'puppeteer-badge';
 
 export const PUPPETEER_BADGE_SVG = `

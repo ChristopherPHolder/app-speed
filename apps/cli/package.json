@@ -1,7 +1,7 @@
 {
   "name": "app-speed",
   "version": "0.1.0",
-  "description": "Run Lighthouse user-flow audits from a JSON file.",
+  "description": "Run Lighthouse user-flow audits and Chrome traces from a JSON file.",
   "keywords": [
     "lighthouse",
     "performance",

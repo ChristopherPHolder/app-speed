@@ -23,6 +23,8 @@ describe('builder step spec', () => {
       'startTimespan',
       'endTimespan',
       'snapshot',
+      'startTrace',
+      'stopTrace',
       'clearCache',
       'addCookie',
       'waitForTime',

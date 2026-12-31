@@ -1,4 +1,5 @@
 import { Identity } from '@app-speed/platform/identity';
+import { NodeFileSystem } from '@effect/platform-node';
 import { WorkspaceStore } from '@app-speed/workspace/api-runtime';
 import { Effect, Layer, Option } from 'effect';
 import { DevTools } from 'effect/devtools';
@@ -17,9 +18,11 @@ import {
   SqliteAuditHistoryRepoLive,
   SqliteRecordPersistenceLive,
   productionStorage,
+  AuditFileStoreLive,
   AuditHistoryRepoLive,
   AuditRepoLive,
   DbClient,
+  DiskAuditFileStoreLive,
   RecordPersistenceLive,
 } from '@app-speed/audit/core/persistence';
 import {
@@ -68,6 +71,7 @@ export const makeMainLayer = (workspaceServices: Layer.Layer<Identity | Workspac
       const BaseLayer = Layer.mergeAll(
         DevToolsLive,
         production ? PostgresPersistence : SqlitePersistence,
+        Layer.provide(production ? AuditFileStoreLive : DiskAuditFileStoreLive, NodeFileSystem.layer),
         workspaceServices,
         ObservabilityLive,
         RunnerRegistryLive,

@@ -15,6 +15,11 @@ type PendingNavigation = { readonly soft: boolean; readonly finish: () => void; 
 const MAX_WAIT_FOR_FCP = 30_000;
 const LOAD_MARGIN = 15_000;
 
+export const navigationWaits = (timeout = MAX_WAIT_FOR_FCP) => {
+  const maxWaitForFcp = Math.max(timeout, MAX_WAIT_FOR_FCP);
+  return { maxWaitForFcp, maxWaitForLoad: maxWaitForFcp + LOAD_MARGIN };
+};
+
 export function navigationPlan(recording: typeof PuppeteerReplayUserflowRunnerSchema.Type): NavigationPlan {
   return recording.steps.flatMap<'navigation' | 'soft-navigation'>((step, index) => {
     if (step.type !== 'customStep' || step.name !== 'startNavigation') return [];
@@ -121,11 +126,9 @@ export class ExperimentalUserFlow {
    * navigation has none, so Chrome throttles its network and CPU and the metrics are observed.
    */
   private softNavigationFlags(flags: Flags): Flags {
-    const maxWaitForFcp = Math.max(this.timeout, MAX_WAIT_FOR_FCP);
     return {
       throttlingMethod: 'devtools',
-      maxWaitForFcp,
-      maxWaitForLoad: maxWaitForFcp + LOAD_MARGIN,
+      ...navigationWaits(this.timeout),
       ...flags,
       // The transition starts from the state of the current page.
       disableStorageReset: true,

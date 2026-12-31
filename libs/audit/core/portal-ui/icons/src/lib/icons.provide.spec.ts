@@ -8,6 +8,8 @@ import {
   LIGHTHOUSE_BADGE_SVG,
   PUPPETEER_BADGE_ICON_NAME,
   PUPPETEER_BADGE_SVG,
+  TRACE_BADGE_ICON_NAME,
+  TRACE_BADGE_SVG,
 } from './icons';
 
 describe('provideAuditBuilderIcons', () => {
@@ -35,5 +37,6 @@ describe('provideAuditBuilderIcons', () => {
     expect(bypassSecurityTrustHtml).toHaveBeenNthCalledWith(2, PUPPETEER_BADGE_SVG);
     expect(addSvgIconLiteral).toHaveBeenNthCalledWith(1, LIGHTHOUSE_BADGE_ICON_NAME, LIGHTHOUSE_BADGE_SVG);
     expect(addSvgIconLiteral).toHaveBeenNthCalledWith(2, PUPPETEER_BADGE_ICON_NAME, PUPPETEER_BADGE_SVG);
+    expect(addSvgIconLiteral).toHaveBeenNthCalledWith(3, TRACE_BADGE_ICON_NAME, TRACE_BADGE_SVG);
   });
 });

@@ -3,10 +3,14 @@ import {
   PUPPETEER_REPLAY_ASSERTION_STEP_TYPE,
   PUPPETEER_REPLAY_USER_STEP_TYPE,
 } from '@app-speed/audit/core/domain';
-import { USER_FLOW_AUDIT_BUILDER_STEP_VARIANTS, LIGHTHOUSE_AUDIT_STEP_TYPE } from '@app-speed/audit/user-flow/domain';
+import {
+  USER_FLOW_AUDIT_BUILDER_STEP_VARIANTS,
+  LIGHTHOUSE_AUDIT_STEP_TYPE,
+  TRACE_STEP_TYPE,
+} from '@app-speed/audit/user-flow/domain';
 
-export type StepPresentationGroup = 'Audit steps' | 'Custom steps' | 'Assertion steps' | 'Action steps';
-export type StepPresentationIcon = 'lighthouse-badge' | 'puppeteer-badge';
+export type StepPresentationGroup = 'Audit steps' | 'Trace steps' | 'Custom steps' | 'Assertion steps' | 'Action steps';
+export type StepPresentationIcon = 'lighthouse-badge' | 'trace-badge' | 'puppeteer-badge';
 
 export type StepFieldPresentation = {
   description?: string;
@@ -138,6 +142,7 @@ export const getStepFieldPresentation = (variantId: string, fieldPath: string): 
 
 const STEP_GROUP_ORDER: readonly StepPresentationGroup[] = [
   'Audit steps',
+  'Trace steps',
   'Custom steps',
   'Assertion steps',
   'Action steps',
@@ -185,6 +190,10 @@ function getStepGroup(variantId: string): StepPresentationGroup {
     return 'Audit steps';
   }
 
+  if (Object.values<string>(TRACE_STEP_TYPE).includes(variantId)) {
+    return 'Trace steps';
+  }
+
   if (
     Object.values(AUDIT_CUSTOM_STEP_TYPE).includes(
       variantId as (typeof AUDIT_CUSTOM_STEP_TYPE)[keyof typeof AUDIT_CUSTOM_STEP_TYPE],
@@ -213,5 +222,7 @@ function getStepGroup(variantId: string): StepPresentationGroup {
 }
 
 function getStepIcon(variantId: string): StepPresentationIcon {
-  return getStepGroup(variantId) === 'Audit steps' ? 'lighthouse-badge' : 'puppeteer-badge';
+  const group = getStepGroup(variantId);
+  if (group === 'Audit steps') return 'lighthouse-badge';
+  return group === 'Trace steps' ? 'trace-badge' : 'puppeteer-badge';
 }

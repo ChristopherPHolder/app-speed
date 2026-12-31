@@ -88,7 +88,7 @@ describe('step presentation registry', () => {
     expect(humanizeStepToken('assertedEvents[]')).toBe('Asserted events');
   });
 
-  it('groups audit and custom steps separately in the selector', () => {
+  it('groups audit, trace and custom steps separately in the selector', () => {
     expect(STEP_SELECTION_OPTIONS_GROUPED).toContainEqual({
       label: 'Audit steps',
       icon: 'lighthouse-badge',
@@ -99,6 +99,12 @@ describe('step presentation registry', () => {
         LIGHTHOUSE_AUDIT_STEP_TYPE.END_TIMESPAN,
         LIGHTHOUSE_AUDIT_STEP_TYPE.SNAPSHOT,
       ],
+    });
+
+    expect(STEP_SELECTION_OPTIONS_GROUPED).toContainEqual({
+      label: 'Trace steps',
+      icon: 'trace-badge',
+      options: ['startTrace', 'stopTrace'],
     });
 
     expect(STEP_SELECTION_OPTIONS_GROUPED).toContainEqual({

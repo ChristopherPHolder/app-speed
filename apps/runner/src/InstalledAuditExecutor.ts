@@ -1,12 +1,13 @@
 import { Effect, Layer, Match, Schema } from 'effect';
 
-import { AuditExecutor } from '@app-speed/audit/core/runner';
+import { AuditExecutor, AuditFiles } from '@app-speed/audit/core/runner';
 import { UserFlowAuditKindSchema } from '@app-speed/audit/user-flow/domain';
 import { executeUserFlowAudit, UserFlowDriver } from '@app-speed/audit/user-flow/runner';
 
 export const InstalledAuditExecutorLive = Layer.effect(AuditExecutor)(
   Effect.gen(function* () {
     const driver = yield* UserFlowDriver;
+    const files = yield* AuditFiles;
     return {
       execute: (claim) =>
         Schema.decodeUnknownEffect(UserFlowAuditKindSchema)(claim.kind).pipe(
@@ -17,7 +18,8 @@ export const InstalledAuditExecutorLive = Layer.effect(AuditExecutor)(
             ),
           ),
           Effect.provideService(UserFlowDriver, driver),
+          Effect.provideService(AuditFiles, files),
         ),
     };
   }),
-).pipe(Layer.provide(UserFlowDriver.layer));
+).pipe(Layer.provide([UserFlowDriver.layer, AuditFiles.hosted]));

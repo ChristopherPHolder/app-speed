@@ -24,14 +24,18 @@ const RunStatus = Schema.Literals(['SCHEDULED', 'IN_PROGRESS', 'COMPLETE']);
 
 export const ScheduleUserFlowAudit = Tool.make('schedule_user_flow_audit', {
   description: [
-    'Schedules a Lighthouse user-flow audit and returns immediately with its auditId and queue position.',
+    'Schedules a user-flow audit, which measures a journey with Lighthouse, Chrome traces or both, and returns immediately with its auditId and queue position.',
     'Audits take one to several minutes: poll get_audit_status until status is COMPLETE, then call',
     'get_user_flow_audit_result.',
-    'Steps run in order in a real browser. Wrap measured interactions in Lighthouse steps:',
+    'Steps run in order in a real browser. Wrap what to measure in measurement steps:',
     '{type:"customStep",step:"startNavigation"} + {type:"navigate",url} + {type:"customStep",step:"endNavigation"}',
     'measures a page load; startTimespan/endTimespan measure interactions (click, change, keyDown, scroll, …) in',
-    'between; {type:"customStep",step:"snapshot"} audits the current page state. At least one Lighthouse step is',
-    'required. Steps follow the Chrome DevTools Recorder (Puppeteer Replay) format.',
+    'between; {type:"customStep",step:"snapshot"} audits the current page state; {type:"customStep",',
+    'step:"startTrace",name} + {type:"customStep",step:"stopTrace"} record a Chrome performance trace of everything',
+    'in between, for a person to inspect. At least one measurement is required, and a trace cannot overlap another',
+    'trace or a Lighthouse measurement. Optional throttling {latencyMs, downloadKbps, uploadKbps, cpuSlowdown}',
+    'applies to the whole audit; 0 means no limit and cpuSlowdown 1 no slowdown. Steps follow the Chrome DevTools',
+    'Recorder (Puppeteer Replay) format.',
   ].join(' '),
   parameters: Schema.Struct({ projectId: ProjectIdParameter, audit: UserFlowAuditDefinitionSchema }),
   success: Schema.Struct({
@@ -72,7 +76,8 @@ export const GetUserFlowAudit = Tool.make('get_user_flow_audit', {
 export const GetUserFlowAuditResult = Tool.make('get_user_flow_audit_result', {
   description:
     'Summarizes a completed user-flow audit per step: Lighthouse category scores (0-100), core metrics and the ' +
-    'top recommendations (Lighthouse insights with estimated savings). Returns the error for failed runs. Includes a link to the full HTML report.',
+    'top recommendations (Lighthouse insights with estimated savings). Lists recorded traces, which are inspected on the ' +
+    'linked page. Returns the error for failed runs.',
   parameters: Schema.Struct({ auditId: Schema.String, projectId: ProjectIdParameter }),
   success: Schema.Union([
     Schema.Struct({

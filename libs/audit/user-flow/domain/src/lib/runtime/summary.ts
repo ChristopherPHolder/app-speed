@@ -47,7 +47,17 @@ const StepSummary = Schema.Struct({
   metrics: Schema.Array(Metric),
   opportunities: Schema.Array(Opportunity),
 });
-export const UserFlowResultSummarySchema = Schema.Struct({ steps: Schema.Array(StepSummary) });
+const TraceSummary = Schema.Struct({
+  name: Schema.String,
+  durationMs: Schema.Finite,
+  /** Compressed size of the trace file. */
+  sizeBytes: Schema.Finite,
+});
+export const UserFlowResultSummarySchema = Schema.Struct({
+  steps: Schema.Array(StepSummary),
+  /** Chrome performance traces. Open the result page to inspect or download them. */
+  traces: Schema.Array(TraceSummary),
+});
 export type UserFlowResultSummary = typeof UserFlowResultSummarySchema.Type;
 
 // The subset of a Lighthouse flow result the summary reads. Unknown fields are ignored; missing ones stay optional.
@@ -152,15 +162,23 @@ export const summarizeFlowResult = Effect.fn('summarizeFlowResult')(function* (f
         opportunities,
       } satisfies UserFlowResultSummary['steps'][number];
     }),
-  };
+  } satisfies Pick<UserFlowResultSummary, 'steps'>;
 });
 
 /** Summarizes the measured steps of all results, in order. */
 export const summarizeResults = Effect.fn('summarizeResults')(function* (results: ReadonlyArray<MeasurementResult>) {
   const summaries = yield* Effect.forEach(results, (result) =>
     Match.value(result).pipe(
-      Match.discriminatorsExhaustive('type')({ lighthouse: ({ flowResult }) => summarizeFlowResult(flowResult) }),
+      Match.discriminatorsExhaustive('type')({
+        lighthouse: ({ flowResult }) =>
+          summarizeFlowResult(flowResult).pipe(Effect.map(({ steps }) => ({ steps, traces: [] }))),
+        trace: ({ name, durationMs, sizeBytes }) =>
+          Effect.succeed({ steps: [], traces: [{ name, durationMs, sizeBytes }] }),
+      }),
     ),
   );
-  return { steps: summaries.flatMap(({ steps }) => steps) } satisfies UserFlowResultSummary;
+  return {
+    steps: summaries.flatMap(({ steps }) => steps),
+    traces: summaries.flatMap(({ traces }) => traces),
+  } satisfies UserFlowResultSummary;
 });

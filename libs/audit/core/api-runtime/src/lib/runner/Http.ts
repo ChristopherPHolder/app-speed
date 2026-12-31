@@ -4,7 +4,7 @@ import { runnerApiToken } from './runner-token';
 import { HttpApiBuilder, HttpApiError } from 'effect/http-api';
 import { Effect, Match } from 'effect';
 import { CoreApi } from '@app-speed/audit/core/api-contract';
-import { AuditRepo } from '@app-speed/audit/core/persistence';
+import { AuditFileStore, AuditRepo } from '@app-speed/audit/core/persistence';
 import { RunnerLifecycle } from './RunnerLifecycle.js';
 import { RunnerRegistry } from './RunnerRegistry.js';
 import { InstalledAuditFeatures } from './InstalledAuditFeatures.js';
@@ -39,6 +39,7 @@ export const RunnerGroupLive = HttpApiBuilder.group(CoreApi, 'runner', (handlers
     });
     const authorize = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.andThen(authenticate, effect);
     const repo = yield* AuditRepo;
+    const files = yield* AuditFileStore;
     const runnerLifecycle = yield* RunnerLifecycle;
     const runnerRegistry = yield* RunnerRegistry;
     const installedFeatures = yield* InstalledAuditFeatures;
@@ -102,6 +103,29 @@ export const RunnerGroupLive = HttpApiBuilder.group(CoreApi, 'runner', (handlers
 
             return okResponse;
           }).pipe(authorize, Effect.withSpan('api.runner.complete')),
+        ),
+      )
+      .handle(
+        'storeFile',
+        Effect.fn('api.runner.storeFile')((request) =>
+          Effect.gen(function* () {
+            const { auditId, file } = request.params;
+            const { headers } = yield* HttpServerRequest.HttpServerRequest;
+            const sizeBytes = Number(headers['content-length']);
+            yield* Effect.annotateCurrentSpan({ 'audit.id': auditId, 'audit.file_bytes': sizeBytes });
+            const run = yield* repo.getRunById(auditId);
+            if (run?.status !== 'IN_PROGRESS' || !(sizeBytes > 0)) return yield* new HttpApiError.BadRequest();
+            yield* files.put({ auditId, file }, request.payload, sizeBytes);
+            return okResponse;
+          }).pipe(
+            authorize,
+            Effect.catchTag(['QueryError', 'SchemaError'], () => new HttpApiError.BadRequest()),
+            // The runner retries. The cause is only useful to operators.
+            Effect.tapErrorTag('AuditFileStoreError', (error) =>
+              Effect.logError('Storing an audit file failed', error),
+            ),
+            Effect.catchTag('AuditFileStoreError', Effect.die),
+          ),
         ),
       )
       .handle(
