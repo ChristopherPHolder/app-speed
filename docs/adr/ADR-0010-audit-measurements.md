@@ -38,12 +38,15 @@ with its own name. Results are ordered by their first step in the audit.
 Scheduling derives the measurement types and stores them with the shared template, so history can show and filter them
 without decoding definitions.
 
-**A trace is its own recording.** `startTrace` and `stopTrace` steps delimit a range. A trace has its own CPU and
-network throttling, off by default and shown with the result. An audit needs at least one measurement of any type.
+**A trace is its own recording.** `startTrace` and `stopTrace` steps delimit a range. An audit needs at least one
+measurement of any type.
+
+**Throttling belongs to the audit.** CPU and network throttling is a setting of the audit, like its device, and applies
+to every step and measurement. Without it, traces run at full speed and Lighthouse simulates its device preset.
 
 **Measurements run one after another.** Trace ranges cannot be nested or overlap, and cannot contain, or be contained
 in, a Lighthouse measurement. Chrome allows one trace recording at a time and Lighthouse uses it. An audit may contain
-several types in sequence; the portal is designed for choosing one.
+several types in sequence. The portal does not ask for a type up front: measurement steps are added like other steps.
 
 **Trace files are stored separately from results.** The runner sends each trace to the API as a compressed file, not
 inside the completion request. A result stores a reference to its file. Traces follow the access rules of their audit
