@@ -60,6 +60,7 @@ const AuditRunSummaryRecordSchema = Schema.Struct({
   id: AuditRunIdSchema,
   kind: AuditKindSchema,
   title: Schema.NonEmptyString,
+  measurementTypes: Schema.Array(Schema.String),
   source: AuditSourceSchema,
   clientName: Schema.NullOr(Schema.String),
   status: AuditStatusSchema,
@@ -134,6 +135,7 @@ export const decodeAuditRunSummaryRecord = (run: {
   id: string;
   kind: string;
   title: string;
+  measurementTypes: ReadonlyArray<string>;
   source?: string | null;
   clientName?: string | null;
   status: AuditStatus;
@@ -148,6 +150,7 @@ export const decodeAuditRunSummaryRecord = (run: {
     id: run.id,
     kind: run.kind,
     title: run.title,
+    measurementTypes: run.measurementTypes,
     source: run.source ?? 'portal',
     clientName: run.clientName ?? null,
     status: run.status,

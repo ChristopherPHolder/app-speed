@@ -14,6 +14,9 @@ export const auditTemplateTable = pgTable('audit_templates', {
   id: uuid('id').primaryKey().defaultRandom(),
   kind: text('kind').$type<AuditKind>().notNull(),
   title: text('title').notNull(),
+  // Derived from the audit when it is scheduled. The default covers audits from before this column, and an API that
+  // still runs the previous version during a deployment.
+  measurementTypes: jsonb('measurement_types').$type<ReadonlyArray<string>>().notNull().default(['lighthouse']),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

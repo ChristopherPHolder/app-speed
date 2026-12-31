@@ -24,7 +24,11 @@ const live = Layer.provideMerge(
   SqliteUserFlowAuditRepoLive,
   Layer.provideMerge(SqliteUserFlowAuditSchedulerLive, repos),
 );
-const definition = { title: 'Checkout', device: 'mobile', steps: [] } as const;
+const definition = {
+  title: 'Checkout',
+  device: 'mobile',
+  steps: [{ type: 'customStep', step: 'snapshot' }],
+} as const;
 
 describe('SQLite persistence', () => {
   it('persists scheduling, claims, JSON/HTML, failure and filtered history across reopening', async () => {
@@ -77,9 +81,17 @@ describe('SQLite persistence', () => {
           const saved = yield* repo.getRunById(first);
           if (!saved) throw new Error('Scheduled run missing');
           expect(yield* userFlow.getDefinition(saved.templateId)).toEqual(definition);
-          yield* userFlow.completeSuccess(first, { flowResult: { score: 0.93 }, reportHtml: '<h1>report</h1>' }, 123.4);
+          yield* userFlow.completeSuccess(
+            first,
+            [{ type: 'lighthouse', flowResult: { score: 0.93 }, reportHtml: '<h1>report</h1>' }],
+            123.4,
+          );
           const duplicate = yield* Effect.exit(
-            userFlow.completeSuccess(first, { flowResult: { overwritten: true }, reportHtml: 'wrong' }, 1),
+            userFlow.completeSuccess(
+              first,
+              [{ type: 'lighthouse', flowResult: { overwritten: true }, reportHtml: 'wrong' }],
+              1,
+            ),
           );
           expect(duplicate._tag).toBe('Failure');
           expect((yield* repo.claimNextRun())?.id).toBe(second);
@@ -100,8 +112,7 @@ describe('SQLite persistence', () => {
           const repo = yield* UserFlowAuditRepo;
           expect(yield* repo.getResultByRunId(id)).toEqual({
             status: 'SUCCESS',
-            flowResult: { score: 0.93 },
-            reportHtml: '<h1>report</h1>',
+            results: [{ type: 'lighthouse', flowResult: { score: 0.93 }, reportHtml: '<h1>report</h1>' }],
           });
           const history = yield* AuditHistoryRepo;
           const page = yield* history.listRunsPage({
@@ -113,6 +124,7 @@ describe('SQLite persistence', () => {
             kind: null,
           });
           expect(page.items.map((item) => item.id)).toEqual([id]);
+          expect(page.items[0]?.measurementTypes).toEqual(['lighthouse']);
           const missing = yield* Schema.decodeUnknownEffect(AuditRunIdSchema)('missing');
           expect(yield* repo.getResultByRunId(missing)).toBeNull();
           const records = yield* RecordPersistenceService;
@@ -138,7 +150,7 @@ describe('SQLite persistence', () => {
           const userFlow = yield* UserFlowAuditRepo;
           const finished = yield* scheduler.schedule(definition);
           yield* repo.claimNextRun();
-          yield* userFlow.completeSuccess(finished, { flowResult: {}, reportHtml: '' }, 1);
+          yield* userFlow.completeSuccess(finished, [{ type: 'lighthouse', flowResult: {}, reportHtml: '' }], 1);
           const running = yield* scheduler.schedule(definition);
           yield* repo.claimNextRun();
           const queued = yield* scheduler.schedule(definition);
@@ -155,7 +167,9 @@ describe('SQLite persistence', () => {
           expect((yield* repo.getResultByRunId(finished))?.status).toBe('SUCCESS');
 
           // A runner that reports late cannot replace the recorded failure.
-          const late = yield* Effect.exit(userFlow.completeSuccess(running, { flowResult: {}, reportHtml: '' }, 1));
+          const late = yield* Effect.exit(
+            userFlow.completeSuccess(running, [{ type: 'lighthouse', flowResult: {}, reportHtml: '' }], 1),
+          );
           expect(late._tag).toBe('Failure');
           expect((yield* repo.getResultByRunId(running))?.status).toBe('FAILURE');
         }).pipe(

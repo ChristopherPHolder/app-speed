@@ -3,7 +3,8 @@ import { McpServer, Tool, Toolkit } from 'effect/ai';
 import { mcpAuditProject, PortalLinks, RunnerLifecycle } from '@app-speed/audit/core/api-runtime';
 import { AuditRepo, AuditRunIdSchema } from '@app-speed/audit/core/persistence';
 import {
-  summarizeFlowResult,
+  getPartialResults,
+  summarizeResults,
   UserFlowFailureSchema,
   UserFlowAuditDefinitionSchema,
   UserFlowResultSummarySchema,
@@ -183,12 +184,19 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
               ...describeError(result.error),
             }),
           };
-          const partialResult = error.partialResult
-            ? yield* summarizeFlowResult(error.partialResult).pipe(Effect.catch(() => Effect.succeed(undefined)))
-            : undefined;
-          return { status: 'FAILURE' as const, error: { ...error, partialResult: undefined }, partialResult, url };
+          const partialResults = getPartialResults(error);
+          const partialResult =
+            partialResults.length > 0
+              ? yield* summarizeResults(partialResults).pipe(Effect.orElseSucceed(() => undefined))
+              : undefined;
+          return {
+            status: 'FAILURE' as const,
+            error: { ...error, partialResult: undefined, partialResults: undefined },
+            partialResult,
+            url,
+          };
         }
-        const summary = yield* summarizeFlowResult(result.flowResult).pipe(
+        const summary = yield* summarizeResults(result.results).pipe(
           Effect.mapError(
             () => new McpToolError({ message: `The result could not be summarized. Open the full report: ${url}` }),
           ),

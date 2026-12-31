@@ -24,6 +24,8 @@ export const AuditHistoryItemSchema = Schema.Struct({
   kind: AuditKindSchema,
   auditId: AuditId,
   title: Schema.String,
+  /** What the audit records, for example `lighthouse`. The audit kind defines the values. */
+  measurementTypes: Schema.Array(Schema.String),
   /** `mcp` when an AI client (Claude, ChatGPT, …) scheduled the audit for the account. */
   source: Schema.Literals(['portal', 'mcp']),
   clientName: Schema.NullOr(Schema.String),

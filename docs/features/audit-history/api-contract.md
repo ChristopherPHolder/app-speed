@@ -29,6 +29,7 @@ Both endpoints are ordered by `createdAt desc, id desc` and accept:
       "kind": "user-flow",
       "auditId": "string",
       "title": "string",
+      "measurementTypes": ["lighthouse"],
       "status": "SCHEDULED",
       "resultStatus": null,
       "queuePosition": 0,
@@ -42,6 +43,9 @@ Both endpoints are ordered by `createdAt desc, id desc` and accept:
   "limit": 25
 }
 ```
+
+`measurementTypes` lists what the audit records, in the order of its steps. It is derived from the steps when the audit is
+scheduled.
 
 ## Error Response
 

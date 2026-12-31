@@ -1,13 +1,31 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, model } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { combineLatest, distinctUntilChanged, filter, map, Observable, shareReplay, switchMap } from 'rxjs';
-import type { UserFlowFailureSchema, UserFlowResult } from '@app-speed/audit/user-flow/domain';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { ViewerStepDetailComponent } from '../steps/viewer-step-details.component';
-import { calculateCategoryFraction, shouldDisplayAsFraction } from '../lighthouse-report-utils';
-import { AuditSummary, AuditSummaryComponent, fitScreenshotPreview } from '../summary/audit-summary.component';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { ActivatedRoute, Router } from '@angular/router';
+import type { MeasurementResult, UserFlowFailureSchema, UserFlowResult } from '@app-speed/audit/user-flow/domain';
+import { switchMap } from 'rxjs';
+
+import { LighthouseResultComponent } from './lighthouse-result.component';
+
+/** Results arrive as JSON, so the content of each type is narrowed here and not in the schema. */
+type ViewerResult<Result = MeasurementResult> = Result extends { type: 'lighthouse' }
+  ? Result & { flowResult: UserFlowResult }
+  : Result;
+
+type Failure = Omit<typeof UserFlowFailureSchema.Type, 'partialResults' | 'partialResult'> & {
+  partialResults?: ReadonlyArray<ViewerResult>;
+  partialResult?: UserFlowResult;
+};
+
+/** The API and the portal deploy separately, so `result` and `partialResult` from an older API still work. */
+type ResultResponse =
+  | { status: 'SUCCESS'; results?: ReadonlyArray<ViewerResult>; result?: UserFlowResult }
+  | { status: 'FAILURE'; error: Failure };
+
+const typedResults = (
+  results: ReadonlyArray<ViewerResult> | undefined,
+  untyped: UserFlowResult | undefined,
+): ReadonlyArray<ViewerResult> => results ?? (untyped ? [{ type: 'lighthouse', flowResult: untyped }] : []);
 
 @Component({
   selector: 'viewer-container',
@@ -38,7 +56,7 @@ import { ActivatedRoute, Router } from '@angular/router';
           <p>{{ diagnostic.evidence }}</p>
         }
         <p>Check that the target exists, update its selector, or increase the step timeout and run the audit again.</p>
-        @if (results()?.steps?.length) {
+        @if (results().length > 0) {
           <p>Completed measurements are available below.</p>
         }
       </section>
@@ -49,11 +67,13 @@ import { ActivatedRoute, Router } from '@angular/router';
         <span>Loading audit results...</span>
       </div>
     } @else {
-      @if (auditSummary(); as summary) {
-        <ui-audit-summary [(activeIndex)]="activeIndex" [auditSummary]="summary" />
-      }
-      @if (auditStep(); as step) {
-        <viewer-step-detail [stepDetails]="step" />
+      @for (result of results(); track $index) {
+        @switch (result.type) {
+          @case ('lighthouse') {
+            <viewer-lighthouse-result [flowResult]="result.flowResult" />
+          }
+          @default never;
+        }
       }
     }
   `,
@@ -87,113 +107,30 @@ import { ActivatedRoute, Router } from '@angular/router';
       text-align: center;
     }
   `,
-  imports: [AuditSummaryComponent, ViewerStepDetailComponent, MatProgressSpinner],
+  imports: [LighthouseResultComponent, MatProgressSpinner],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AuditViewerContainer {
-  auditId = input.required<string>();
-  activeIndex = model<number>(0);
+  readonly auditId = input.required<string>();
   readonly #api = inject(HttpClient);
-  readonly #destroyRef = inject(DestroyRef);
-  readonly #route = inject(ActivatedRoute);
-  readonly #router = inject(Router);
-
-  private readonly response$ = toObservable(this.auditId).pipe(
-    switchMap((auditId) =>
-      this.#api.get<{
-        status: 'SUCCESS' | 'FAILURE';
-        result?: UserFlowResult;
-        error?: typeof UserFlowFailureSchema.Type;
-      }>(`/api/audits/user-flow/${auditId}/result`),
+  readonly #response = toSignal(
+    toObservable(this.auditId).pipe(
+      switchMap((auditId) => this.#api.get<ResultResponse>(`/api/audits/user-flow/${auditId}/result`)),
     ),
-    shareReplay({ bufferSize: 1, refCount: true }),
   );
-  private readonly response = toSignal(this.response$);
-  readonly failure = computed(() => this.response()?.error);
-  flowResult$: Observable<UserFlowResult> = this.response$.pipe(
-    map((response) => response.result ?? (response.error?.partialResult as UserFlowResult | undefined)),
-    filter((result): result is UserFlowResult => !!result),
-  );
-  results = toSignal(this.flowResult$);
-  loading = computed(() => !this.response());
-  auditSummary = computed<AuditSummary | undefined>(() => {
-    const results = this.results();
-    if (!results) {
-      return undefined;
-    }
 
-    return results.steps.map(
-      ({ lhr: { fullPageScreenshot, categories, gatherMode, audits }, name, softNavigation }) => {
-        const screenshot = fullPageScreenshot?.screenshot;
-        return {
-          screenShot: screenshot?.data || '',
-          screenShotSize: fitScreenshotPreview(screenshot?.width ?? 0, screenshot?.height ?? 0),
-          title: name,
-          subTitle: softNavigation ? 'soft navigation' : gatherMode,
-          shouldDisplayAsFraction: shouldDisplayAsFraction(gatherMode),
-          categoryScores: Object.values(categories).map((category) => {
-            const extendedCategory = {
-              ...category,
-              auditRefs: category.auditRefs.map((ref) => {
-                return { ...ref, result: audits[ref.id] };
-              }),
-            };
-            return {
-              name: category.title,
-              asFraction: calculateCategoryFraction(extendedCategory),
-              score: parseInt(((category.score || 0) * 100).toFixed(0), 10),
-            };
-          }),
-        };
-      },
+  readonly loading = computed(() => !this.#response());
+  readonly failure = computed(() => {
+    const response = this.#response();
+    return response?.status === 'FAILURE' ? response.error : undefined;
+  });
+  readonly results = computed<ReadonlyArray<ViewerResult>>(() => {
+    const response = this.#response();
+    if (!response) return [];
+    if (response.status === 'SUCCESS') return typedResults(response.results, response.result);
+    // Lighthouse returns a result without steps when the audit fails before the first measurement.
+    return typedResults(response.error.partialResults, response.error.partialResult).filter(
+      ({ flowResult }) => flowResult.steps.length > 0,
     );
   });
-
-  auditStep = computed(() => {
-    const results = this.results();
-    const activeStep = this.activeIndex();
-    if (!results || activeStep === undefined) {
-      return;
-    }
-    return results.steps[activeStep];
-  });
-
-  constructor() {
-    combineLatest([this.#route.fragment, this.flowResult$])
-      .pipe(
-        map(([fragment, results]) => this.fragmentToStepIndex(fragment, results.steps.length) ?? 0),
-        distinctUntilChanged(),
-        takeUntilDestroyed(this.#destroyRef),
-      )
-      .subscribe((index) => this.activeIndex.set(index));
-
-    effect(() => {
-      const results = this.results();
-      const index = this.activeIndex();
-      if (!results || !results.steps[index]) {
-        return;
-      }
-
-      void this.#router.navigate([], {
-        relativeTo: this.#route,
-        fragment: this.stepIndexToFragment(index),
-        queryParamsHandling: 'preserve',
-        replaceUrl: true,
-      });
-    });
-  }
-
-  private fragmentToStepIndex(fragment: string | null, stepCount: number): number | null {
-    const match = fragment?.match(/^step-(\d+)$/);
-    if (!match) {
-      return null;
-    }
-
-    const index = Number(match[1]) - 1;
-    return Number.isInteger(index) && index >= 0 && index < stepCount ? index : null;
-  }
-
-  private stepIndexToFragment(index: number): string {
-    return `step-${index + 1}`;
-  }
 }

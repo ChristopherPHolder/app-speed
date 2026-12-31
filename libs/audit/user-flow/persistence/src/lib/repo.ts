@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { Clock, Context, Effect, Layer, Option, Schema } from 'effect';
+import { Clock, Context, Effect, Layer, Match, Option, Schema } from 'effect';
 
 import {
   auditResultTable,
@@ -13,13 +13,12 @@ import {
   RecordPersistenceError,
   RecordPersistenceService,
 } from '@app-speed/audit/core/persistence';
-import type { UserFlowAuditDefinition } from '@app-speed/audit/user-flow/domain';
+import type { CompletedMeasurements, UserFlowAuditDefinition } from '@app-speed/audit/user-flow/domain';
 
 import { userFlowAuditResultTable, userFlowAuditTemplateTable } from './schema';
 
 export type UserFlowAuditResult =
-  | { status: 'SUCCESS'; flowResult: unknown; reportHtml: string }
-  | { status: 'FAILURE'; error: unknown };
+  { status: 'SUCCESS'; results: CompletedMeasurements } | { status: 'FAILURE'; error: unknown };
 
 export class UserFlowAuditRepo extends Context.Service<
   UserFlowAuditRepo,
@@ -28,7 +27,7 @@ export class UserFlowAuditRepo extends Context.Service<
     getResultByRunId: (id: AuditRunId) => Effect.Effect<UserFlowAuditResult | null, QueryError>;
     completeSuccess: (
       id: AuditRunId,
-      result: { flowResult: unknown; reportHtml: string },
+      results: CompletedMeasurements,
       durationMs: number,
     ) => Effect.Effect<void, QueryError>;
   }
@@ -103,26 +102,35 @@ const getResultByRunId = Effect.fn('db.userFlow.getResultByRunId')(function* (id
     Effect.mapError((cause) => new QueryError({ message: 'Failed to parse stored Lighthouse result.', cause })),
   );
   const reportHtml = yield* getRecord(records, reportHtmlRecordKey, 'Stored Lighthouse report is missing.');
-  return { status: 'SUCCESS' as const, flowResult, reportHtml };
+  const results: CompletedMeasurements = [{ type: 'lighthouse', flowResult, reportHtml }];
+  return { status: 'SUCCESS' as const, results };
 });
 
 const completeSuccess = Effect.fn('db.userFlow.completeSuccess')(function* (
   id: AuditRunId,
-  result: { flowResult: unknown; reportHtml: string },
+  results: CompletedMeasurements,
   durationMs: number,
 ) {
   const db = yield* DbClient;
   const records = yield* RecordPersistenceService;
   const now = new Date(yield* Clock.currentTimeMillis);
   const resultId = randomUUID();
-  const flowResultRecordKey = records.makeRecordKey(`user-flow-result:${id}`);
-  const reportHtmlRecordKey = records.makeRecordKey(`user-flow-report:${id}`);
-  const serializedFlowResult = yield* encodeJsonRecord(result.flowResult).pipe(
-    Effect.mapError((cause) => new QueryError({ message: 'Failed to serialize Lighthouse result.', cause })),
+  const lighthouseRows = yield* Effect.forEach(results, (result) =>
+    Match.value(result).pipe(
+      Match.discriminatorsExhaustive('type')({
+        lighthouse: Effect.fnUntraced(function* ({ flowResult, reportHtml }) {
+          const flowResultRecordKey = records.makeRecordKey(`user-flow-result:${id}`);
+          const reportHtmlRecordKey = records.makeRecordKey(`user-flow-report:${id}`);
+          const serializedFlowResult = yield* encodeJsonRecord(flowResult).pipe(
+            Effect.mapError((cause) => new QueryError({ message: 'Failed to serialize Lighthouse result.', cause })),
+          );
+          yield* records.put(flowResultRecordKey, serializedFlowResult).pipe(Effect.catch(toQueryError));
+          yield* records.put(reportHtmlRecordKey, reportHtml).pipe(Effect.catch(toQueryError));
+          return { resultId, flowResultRecordKey, reportHtmlRecordKey };
+        }),
+      }),
+    ),
   );
-
-  yield* records.put(flowResultRecordKey, serializedFlowResult).pipe(Effect.catch(toQueryError));
-  yield* records.put(reportHtmlRecordKey, result.reportHtml).pipe(Effect.catch(toQueryError));
 
   yield* db.run((client) =>
     client.transaction(async (tx) => {
@@ -142,11 +150,7 @@ const completeSuccess = Effect.fn('db.userFlow.completeSuccess')(function* (
         error: null,
         createdAt: now,
       });
-      await tx.insert(userFlowAuditResultTable).values({
-        resultId,
-        flowResultRecordKey,
-        reportHtmlRecordKey,
-      });
+      await tx.insert(userFlowAuditResultTable).values(lighthouseRows);
     }),
   );
 });
@@ -160,8 +164,8 @@ export const UserFlowAuditRepoLive = Layer.effect(UserFlowAuditRepo)(
     return {
       getDefinition: (templateId: AuditTemplateId) => provide(getDefinition(templateId)),
       getResultByRunId: (id: AuditRunId) => provide(getResultByRunId(id)),
-      completeSuccess: (id: AuditRunId, result: { flowResult: unknown; reportHtml: string }, durationMs: number) =>
-        provide(completeSuccess(id, result, durationMs)),
+      completeSuccess: (id: AuditRunId, results: CompletedMeasurements, durationMs: number) =>
+        provide(completeSuccess(id, results, durationMs)),
     };
   }),
 );

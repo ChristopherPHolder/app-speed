@@ -1,4 +1,6 @@
-import { Effect, Predicate, Schema } from 'effect';
+import { Effect, Match, Predicate, Schema } from 'effect';
+
+import type { MeasurementResult } from './measurement';
 
 const categoryKeys = ['performance', 'accessibility', 'best-practices', 'seo'] as const;
 const metricKeys = [
@@ -151,4 +153,14 @@ export const summarizeFlowResult = Effect.fn('summarizeFlowResult')(function* (f
       } satisfies UserFlowResultSummary['steps'][number];
     }),
   };
+});
+
+/** Summarizes the measured steps of all results, in order. */
+export const summarizeResults = Effect.fn('summarizeResults')(function* (results: ReadonlyArray<MeasurementResult>) {
+  const summaries = yield* Effect.forEach(results, (result) =>
+    Match.value(result).pipe(
+      Match.discriminatorsExhaustive('type')({ lighthouse: ({ flowResult }) => summarizeFlowResult(flowResult) }),
+    ),
+  );
+  return { steps: summaries.flatMap(({ steps }) => steps) } satisfies UserFlowResultSummary;
 });

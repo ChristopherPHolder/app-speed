@@ -12,6 +12,10 @@ export const auditTemplateTable = sqliteTable('audit_templates', {
   id: text('id').primaryKey(),
   kind: text('kind').$type<AuditKind>().notNull(),
   title: text('title').notNull(),
+  measurementTypes: text('measurement_types', { mode: 'json' })
+    .$type<ReadonlyArray<string>>()
+    .notNull()
+    .default(['lighthouse']),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });

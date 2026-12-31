@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -8,14 +8,15 @@ import { By } from '@angular/platform-browser';
 import type { FlowResult } from 'lighthouse';
 import { BehaviorSubject } from 'rxjs';
 import { AuditViewerContainer } from './audit-viewer.container';
+import { LighthouseResultComponent } from './lighthouse-result.component';
 
 @Component({
   standalone: true,
   imports: [AuditViewerContainer],
-  template: ` <viewer-container [auditId]="auditId" /> `,
+  template: ` <viewer-container [auditId]="auditId()" /> `,
 })
 class TestHostComponent {
-  auditId = 'run-123';
+  readonly auditId = signal('run-123');
 }
 
 const successfulResult = {
@@ -122,6 +123,24 @@ describe('AuditViewerContainer', () => {
     expect(fixture.nativeElement.querySelector('mat-spinner')).toBeNull();
   });
 
+  it('shows typed results, including those completed before a failure', async () => {
+    const results = [{ type: 'lighthouse', flowResult: successfulResult }];
+    await fixture.whenStable();
+    http.expectOne('/api/audits/user-flow/run-123/result').flush({ status: 'SUCCESS', results });
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Home page');
+
+    fixture.componentInstance.auditId.set('run-456');
+    await fixture.whenStable();
+    http.expectOne('/api/audits/user-flow/run-456/result').flush({
+      status: 'FAILURE',
+      error: { name: 'ReplayExecutionError', message: 'Replay step timed out.', partialResults: results },
+    });
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('available below');
+    expect(fixture.nativeElement.textContent).toContain('Home page');
+  });
+
   it('renders historical failures without partial measurements', async () => {
     await fixture.whenStable();
     http.expectOne('/api/audits/user-flow/run-123/result').flush({
@@ -152,9 +171,9 @@ describe('AuditViewerContainer', () => {
     });
     await fixture.whenStable();
 
-    const container = fixture.debugElement.query(By.directive(AuditViewerContainer))
-      .componentInstance as AuditViewerContainer;
-    expect(container.activeIndex()).toBe(1);
+    const viewer = fixture.debugElement.query(By.directive(LighthouseResultComponent))
+      .componentInstance as LighthouseResultComponent;
+    expect(viewer.activeIndex()).toBe(1);
   });
 
   it('labels soft navigation results separately from page loads', async () => {
@@ -192,9 +211,9 @@ describe('AuditViewerContainer', () => {
     });
     await fixture.whenStable();
 
-    const container = fixture.debugElement.query(By.directive(AuditViewerContainer))
-      .componentInstance as AuditViewerContainer;
-    container.activeIndex.set(1);
+    const viewer = fixture.debugElement.query(By.directive(LighthouseResultComponent))
+      .componentInstance as LighthouseResultComponent;
+    viewer.activeIndex.set(1);
     fixture.detectChanges();
     await fixture.whenStable();
 
