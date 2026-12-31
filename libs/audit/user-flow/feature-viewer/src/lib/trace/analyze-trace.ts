@@ -196,7 +196,7 @@ const readScreenshots = ({ Screenshots }: EngineData, at: (time: number) => numb
   // Each picture shows the page as it was at the end of its part of the axis.
   return Array.from({ length: SCREENSHOTS }, (_, index) => ((index + 1) * endMs) / SCREENSHOTS).flatMap(
     (time): TraceScreenshot[] => {
-      const shot = shots.filter((candidate) => candidate.at <= time).at(-1) ?? shots[0];
+      const shot = shots.findLast((candidate) => candidate.at <= time) ?? shots[0];
       return shot ? [{ at: time, src: shot.src }] : [];
     },
   );

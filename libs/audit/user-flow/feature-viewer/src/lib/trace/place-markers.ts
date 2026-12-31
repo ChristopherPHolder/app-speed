@@ -17,7 +17,7 @@ const SAME_LINE = 0.5;
 /** Places the labels of markers, which are often close together, so that none covers another. */
 export const placeMarkers = (markers: ReadonlyArray<TraceMarker>, endMs: number): ReadonlyArray<PlacedMarker> => {
   const lines: Array<{ labels: string[]; left: number }> = [];
-  for (const { label, at } of [...markers].sort((a, b) => a.at - b.at)) {
+  for (const { label, at } of markers.toSorted((a, b) => a.at - b.at)) {
     const left = Math.min(100, (at / endMs) * 100);
     const previous = lines.at(-1);
     if (previous && left - previous.left < SAME_LINE) previous.labels.push(label);

@@ -162,7 +162,7 @@ const activityAt = (time: number) => {
   const sliceMs = END_MS / 150;
   const slice = { scripting: 0, rendering: 0, painting: 0, loading: 0, system: 0 };
   for (let ms = time; ms < time + sliceMs; ms++) {
-    const innermost = frames.filter(({ start, duration }) => start <= ms && ms < start + duration).at(-1);
+    const innermost = frames.findLast(({ start, duration }) => start <= ms && ms < start + duration);
     if (innermost) slice[innermost.type] += 1;
   }
   return slice;
