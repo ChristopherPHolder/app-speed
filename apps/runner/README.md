@@ -7,6 +7,7 @@ A cli application used to execute audits and process the results.
 ## Available audits
 
 - [Lighthouse User-Flow](https://github.com/GoogleChrome/lighthouse/blob/main/docs/user-flows.md)
+- Chrome performance traces of any part of a user flow
 
 ## Planned audits
 
