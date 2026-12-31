@@ -95,7 +95,7 @@
                   {{ run.title || 'Untitled audit' }}
                 </button>
                 <div class="metadata">
-                  <span>{{ run.kind === 'user-flow' ? 'User flow' : run.kind }}</span>
+                  <span>{{ measurementLabel(run) }}</span>
                   @if (run.source === 'mcp') {
                     <ui-status-chip
                       class="source-badge"

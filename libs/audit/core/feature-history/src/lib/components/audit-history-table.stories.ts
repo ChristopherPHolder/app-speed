@@ -6,6 +6,7 @@ const sampleRuns: ReadonlyArray<AuditRunSummary> = [
   {
     kind: 'user-flow',
     auditId: 'audit-001',
+    measurementTypes: ['lighthouse'],
     title: 'Homepage performance audit',
     status: 'SCHEDULED',
     resultStatus: null,
@@ -18,7 +19,8 @@ const sampleRuns: ReadonlyArray<AuditRunSummary> = [
   {
     kind: 'user-flow',
     auditId: 'audit-002',
-    title: 'Checkout flow accessibility audit',
+    measurementTypes: ['trace'],
+    title: 'Checkout flow trace',
     status: 'IN_PROGRESS',
     resultStatus: null,
     queuePosition: null,
@@ -30,6 +32,7 @@ const sampleRuns: ReadonlyArray<AuditRunSummary> = [
   {
     kind: 'user-flow',
     auditId: 'audit-003',
+    measurementTypes: ['lighthouse', 'trace'],
     title: 'Search journey regression audit',
     status: 'COMPLETE',
     resultStatus: 'SUCCESS',
