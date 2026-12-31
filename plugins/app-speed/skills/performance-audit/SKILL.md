@@ -1,12 +1,12 @@
 ---
 name: performance-audit
-description: Audit a website's loading and interaction performance with App Speed (Lighthouse user flows) and explain the results. Use when the user asks to audit, measure, benchmark or compare the performance or Core Web Vitals of a URL or user journey, or to check an App Speed audit.
+description: Audit a website's loading and interaction performance with App Speed (Lighthouse user flows and Chrome traces) and explain the results. Use when the user asks to audit, measure, benchmark or compare the performance or Core Web Vitals of a URL or user journey, to record a performance trace, or to check an App Speed audit.
 ---
 
 # Performance audit with App Speed
 
-App Speed runs Lighthouse user flows in a real browser. Use the `app-speed` MCP tools; the first call opens a
-browser sign-in if the account is not connected yet.
+App Speed runs user flows in a real browser and measures them with Lighthouse, Chrome traces or both. Use the
+`app-speed` MCP tools; the first call opens a browser sign-in if the account is not connected yet.
 
 ## 1. Choose where the audit belongs
 
@@ -15,16 +15,21 @@ to use, and mention that omitting it puts the audit in Public View, where anyone
 
 ## 2. Build the user flow
 
-`schedule_user_flow_audit` takes `{ title, device: "mobile" | "desktop", steps }`. Steps run in order:
+`schedule_user_flow_audit` takes `{ title, device: "mobile" | "desktop", steps, throttling? }`. Steps run in order:
 
 - Page load: `startNavigation`, `navigate` to the URL, `endNavigation`.
 - Interaction: `startTimespan`, the interaction steps (`click`, `change`, `keyDown`/`keyUp`, `scroll`,
   `waitForElement`, …), then `endTimespan`.
 - Current state: `snapshot`.
+- Chrome trace: `startTrace`, the steps to record, `stopTrace`. A trace cannot overlap another trace or a Lighthouse
+  measurement. Use it when someone wants to inspect the waterfall and flame chart, not for scores.
 
-Lighthouse steps are `{ "type": "customStep", "step": "<name>" }`. Interaction steps use the Chrome DevTools
+These steps are `{ "type": "customStep", "step": "<name>" }`. Interaction steps use the Chrome DevTools
 Recorder format, for example `{ "type": "click", "selectors": [["#checkout"]], "offsetX": 1, "offsetY": 1 }`.
 Prefer stable selectors (ids, `aria/` selectors) and keep flows short. Default to `mobile` unless asked otherwise.
+
+`throttling` is `{ latencyMs, downloadKbps, uploadKbps, cpuSlowdown }` and applies to the whole audit. 0 means no limit
+and `cpuSlowdown: 1` no slowdown. Without it, Lighthouse simulates its device preset and traces run at full speed.
 
 ## 3. Wait for the result
 
@@ -37,6 +42,8 @@ Call `get_user_flow_audit_result`. For each step, report the category scores, th
 (LCP ≤ 2.5 s, CLS ≤ 0.1, TBT ≤ 200 ms, INP ≤ 200 ms) and the top opportunities with their estimated savings.
 Link the full report with the returned `url`. If the run failed, show the error and suggest a fix to the flow,
 such as a wrong selector or a missing wait.
+
+Traces are listed without an analysis. Link the `url`, where the user can inspect and download them.
 
 ## Comparing runs
 
