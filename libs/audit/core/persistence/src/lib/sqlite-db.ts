@@ -7,7 +7,7 @@ import { Config, Context, Effect, Layer, Schedule } from 'effect';
 import { QueryError } from './db';
 import { schema } from './sqlite-schema';
 
-const schemaVersion = 4;
+const schemaVersion = 5;
 /** Statements that upgrade a database from the indexed version to the next one. */
 const upgrades: Record<number, ReadonlyArray<string>> = {
   1: [
@@ -20,6 +20,16 @@ const upgrades: Record<number, ReadonlyArray<string>> = {
     'ALTER TABLE audit_runs ADD COLUMN client_name TEXT',
   ],
   3: [`ALTER TABLE audit_templates ADD COLUMN measurement_types TEXT NOT NULL DEFAULT '["lighthouse"]'`],
+  // SQLite cannot drop NOT NULL from a column, so the table is rebuilt.
+  4: [
+    `CREATE TABLE user_flow_audit_results_next (
+      result_id TEXT PRIMARY KEY NOT NULL REFERENCES audit_results(id) ON DELETE CASCADE ON UPDATE CASCADE,
+      flow_result_record_key TEXT, report_html_record_key TEXT, results TEXT)`,
+    `INSERT INTO user_flow_audit_results_next (result_id, flow_result_record_key, report_html_record_key)
+      SELECT result_id, flow_result_record_key, report_html_record_key FROM user_flow_audit_results`,
+    'DROP TABLE user_flow_audit_results',
+    'ALTER TABLE user_flow_audit_results_next RENAME TO user_flow_audit_results',
+  ],
 };
 
 export class SqliteDbClient extends Context.Service<
@@ -93,7 +103,7 @@ export class SqliteDbClient extends Context.Service<
             definition TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS user_flow_audit_results (
             result_id TEXT PRIMARY KEY NOT NULL REFERENCES audit_results(id) ON DELETE CASCADE ON UPDATE CASCADE,
-            flow_result_record_key TEXT NOT NULL, report_html_record_key TEXT NOT NULL);
+            flow_result_record_key TEXT, report_html_record_key TEXT, results TEXT);
           CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
           PRAGMA user_version = ${schemaVersion};
           COMMIT;

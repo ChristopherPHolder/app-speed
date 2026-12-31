@@ -141,6 +141,19 @@ describe('AuditViewerContainer', () => {
     expect(fixture.nativeElement.textContent).toContain('Home page');
   });
 
+  it('shows a trace that was recorded before a failure', async () => {
+    const trace = { type: 'trace', name: 'Checkout', file: 'trace-1.json.gz', sizeBytes: 3_100_000, durationMs: 6400 };
+    await fixture.whenStable();
+    http.expectOne('/api/audits/user-flow/run-123/result').flush({
+      status: 'FAILURE',
+      error: { name: 'ReplayExecutionError', message: 'Replay step timed out.', partialResults: [trace] },
+    });
+    await fixture.whenStable();
+    http.expectOne('/api/audits/user-flow/run-123/traces/trace-1.json.gz');
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('available below');
+    expect(fixture.nativeElement.querySelector('viewer-trace-result').textContent).toContain('Checkout');
+  });
+
   it('renders historical failures without partial measurements', async () => {
     await fixture.whenStable();
     http.expectOne('/api/audits/user-flow/run-123/result').flush({

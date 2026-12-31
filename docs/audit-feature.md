@@ -16,10 +16,14 @@ This document defines the architecture for scheduling user flow audits, executin
 An audit is a **journey** with **measurements** (see [ADR-0010](adr/ADR-0010-audit-measurements.md)):
 
 - The journey is the ordered list of steps, such as navigate, click or wait.
-- Measurement steps mark what is recorded along the journey. `lighthouse` is the only measurement type so far.
+- Measurement steps mark what is recorded along the journey: `lighthouse` steps, or a `trace` between a `startTrace` and
+  a `stopTrace` step. Measurements run one after another and cannot overlap.
 - A successful run has an ordered list of **typed results**. All Lighthouse steps in an audit form one `lighthouse`
-  result. The `type` of a result selects how it is stored and which viewer shows it.
+  result, and each trace is a `trace` result of its own. The `type` of a result selects how it is stored and which viewer
+  shows it.
 - The measurement types of an audit are derived from its steps when it is scheduled and stored with its template.
+- `throttling` in the audit definition sets the network and CPU speed for the whole audit, next to `device`. Without it,
+  Lighthouse simulates the conditions of its device preset and traces run at full speed.
 
 ## Goals
 
@@ -41,10 +45,10 @@ An audit is a **journey** with **measurements** (see [ADR-0010](adr/ADR-0010-aud
 - `libs/audit/core/api-runtime` owns runner control, lifecycle orchestration, and reusable HTTP contract fragments.
 - `libs/audit/core/persistence` owns the global FIFO queue, shared run lifecycle, and terminal failures.
 - `libs/audit/user-flow/api-runtime` owns the complete public user-flow API group and SSE progress.
-- `libs/audit/user-flow/persistence` owns user-flow templates, successful Lighthouse results, and report records.
+- `libs/audit/user-flow/persistence` owns user-flow templates, successful results, and report records.
 - `apps/runner` is the application shell for the runner process.
 - `libs/audit/core/runner` owns queue polling, heartbeat/shutdown, browser sessions, Replay execution, and shared steps.
-- `libs/audit/user-flow/runner` owns Lighthouse configuration, measurement steps, flow execution, and reports.
+- `libs/audit/user-flow/runner` owns Lighthouse configuration, trace recording, measurement steps, flow execution, and reports.
 - `libs/audit/user-flow/{feature-builder,feature-viewer,portal-data-access}` own the portal-facing user-flow experience.
 - `apps/api`, `apps/runner`, and `apps/portal` compose the installed audit features.
 
@@ -106,7 +110,9 @@ All client communication is HTTP, with SSE for progress. This keeps the browser 
   `{ type: "lighthouse", flowResult }`.
 - `GET /api/audits/user-flow/:id/result` returns `{ status, error }` on failure. `error.partialResults` lists the results
   that were completed before the failure.
-- `GET /api/audits/user-flow/:id/report` returns the Lighthouse HTML report.
+- `GET /api/audits/user-flow/:id/report` returns the Lighthouse HTML report, or 404 for an audit without Lighthouse steps.
+- `GET /api/audits/user-flow/:id/traces/:file` returns a trace as a gzipped Chrome trace file. `file` comes from the
+  `trace` result. The portal analyses the trace in the browser, so the API never reads it.
 
 ### Progress Stream (SSE)
 
@@ -166,6 +172,8 @@ The runner needs a controlled interface to claim work and report results.
 ### Runner API (HTTP)
 
 - `POST /api/runner/claim` returns the shared audit ID, feature kind, and an opaque definition payload.
+- `PUT /api/runner/files/:auditId/:file` stores a file of the audit, such as a trace. The runner uploads it before
+  completing the audit, and neither side holds the whole file in memory.
 - `POST /api/runner/complete` submits the audit ID, feature kind, duration, and an opaque success or generic error.
 - `POST /api/runner/heartbeat` updates runner liveness (optional but recommended).
 - `POST /api/runner/shutdown` coordinates idle runner termination with the shared queue.

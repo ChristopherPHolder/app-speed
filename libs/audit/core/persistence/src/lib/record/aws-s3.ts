@@ -1,39 +1,15 @@
-import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { Config, Effect, Layer, Option, Schema } from 'effect';
+import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { Effect, Layer, Schema } from 'effect';
 
-import { AwsRegionSchema, RecordKeySchema, RecordPersistenceBucketSchema, type RecordKey } from './schema';
+import { isMissingObject, makeRecordBucket } from './s3-bucket';
+import { RecordKeySchema, type RecordKey } from './schema';
 import { RecordPersistenceError, RecordPersistenceService } from './service';
 
-const recordPersistenceBucketConfig = Config.String('RECORD_PERSISTENCE_BUCKET');
-const awsRegionConfig = Config.String('AWS_REGION').pipe(Config.option);
-const awsDefaultRegionConfig = Config.String('AWS_DEFAULT_REGION').pipe(Config.option);
 const makeRecordKey = (value: string): RecordKey => Schema.decodeUnknownSync(RecordKeySchema)(value);
-
-const resolveAwsRegion = Effect.gen(function* () {
-  const region = yield* awsRegionConfig;
-  if (Option.isSome(region)) {
-    return yield* Schema.decodeUnknownEffect(AwsRegionSchema)(region.value);
-  }
-
-  const defaultRegion = yield* awsDefaultRegionConfig;
-  if (Option.isSome(defaultRegion)) {
-    return yield* Schema.decodeUnknownEffect(AwsRegionSchema)(defaultRegion.value);
-  }
-
-  return yield* RecordPersistenceError.make({
-    operation: 'get',
-    key: makeRecordKey('record-persistence-config:aws-region'),
-    message: 'AWS_REGION or AWS_DEFAULT_REGION is required for S3 record persistence.',
-  });
-});
 
 export const AwsS3RecordPersistenceService = Layer.effect(RecordPersistenceService)(
   Effect.gen(function* () {
-    const bucket = yield* recordPersistenceBucketConfig.pipe(
-      Config.map(Schema.decodeUnknownSync(RecordPersistenceBucketSchema)),
-    );
-    const region = yield* resolveAwsRegion;
-    const client = new S3Client({ region });
+    const { bucket, client } = yield* makeRecordBucket();
 
     return {
       makeRecordKey,
@@ -64,12 +40,7 @@ export const AwsS3RecordPersistenceService = Layer.effect(RecordPersistenceServi
               const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
               return (await response.Body?.transformToString()) ?? null;
             } catch (error) {
-              if (
-                error instanceof NoSuchKey ||
-                (typeof error === 'object' && error !== null && 'name' in error && error.name === 'NoSuchKey')
-              ) {
-                return null;
-              }
+              if (isMissingObject(error)) return null;
               throw error;
             }
           },

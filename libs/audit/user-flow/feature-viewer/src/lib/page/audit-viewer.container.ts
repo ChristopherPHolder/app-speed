@@ -5,6 +5,7 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import type { MeasurementResult, UserFlowFailureSchema, UserFlowResult } from '@app-speed/audit/user-flow/domain';
 import { switchMap } from 'rxjs';
 
+import { TraceResultComponent } from '../trace/trace-result.component';
 import { LighthouseResultComponent } from './lighthouse-result.component';
 
 /** Results arrive as JSON, so the content of each type is narrowed here and not in the schema. */
@@ -72,7 +73,10 @@ const typedResults = (
           @case ('lighthouse') {
             <viewer-lighthouse-result [flowResult]="result.flowResult" />
           }
-          @default never;
+          @case ('trace') {
+            <viewer-trace-result [auditId]="auditId()" [trace]="result" />
+          }
+          @default never(result);
         }
       }
     }
@@ -107,7 +111,7 @@ const typedResults = (
       text-align: center;
     }
   `,
-  imports: [LighthouseResultComponent, MatProgressSpinner],
+  imports: [LighthouseResultComponent, MatProgressSpinner, TraceResultComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AuditViewerContainer {
@@ -130,7 +134,7 @@ export class AuditViewerContainer {
     if (response.status === 'SUCCESS') return typedResults(response.results, response.result);
     // Lighthouse returns a result without steps when the audit fails before the first measurement.
     return typedResults(response.error.partialResults, response.error.partialResult).filter(
-      ({ flowResult }) => flowResult.steps.length > 0,
+      (result) => result.type !== 'lighthouse' || result.flowResult.steps.length > 0,
     );
   });
 }

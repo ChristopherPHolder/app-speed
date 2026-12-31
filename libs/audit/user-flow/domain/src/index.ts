@@ -21,6 +21,8 @@ export {
   UserflowStepTypeWithStepFlagsLiteral,
   UserflowStepTypeWithoutStepFlagsLiteral,
 } from './lib/lighthouse-userflow/lighthouse-userflow-step';
+export { measurementProblem } from './lib/measurement-steps';
+export { ReplayTraceStepSchema, TRACE_STEP_TYPE } from './lib/trace/trace-step';
 export { getPartialResults, UserFlowFailureSchema } from './lib/runtime/failure';
 export {
   CompletedMeasurementsSchema,
@@ -34,6 +36,7 @@ export type {
   CompletedMeasurements,
   MeasurementResult,
   MeasurementType,
+  TraceResult,
 } from './lib/runtime/measurement';
 export { summarizeFlowResult, summarizeResults, UserFlowResultSummarySchema } from './lib/runtime/summary';
 export type { UserFlowResultSummary } from './lib/runtime/summary';

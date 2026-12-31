@@ -1,7 +1,7 @@
 # app-speed
 
-Run Lighthouse user-flow audits on your own machine from a JSON file. It uses the same steps and Lighthouse
-configuration as [App Speed](https://appspeed.dev), and uploads nothing to it.
+Measure a user journey on your own machine from a JSON file, with Lighthouse, Chrome performance traces or both. It uses
+the same steps and configuration as [App Speed](https://appspeed.dev), and uploads nothing to it.
 
 ## Run an audit
 
@@ -40,12 +40,13 @@ Scores depend on your machine and network, so they can differ from the scores of
 
 ## Describe an audit
 
-| Field     | Value                                                                 |
-| --------- | --------------------------------------------------------------------- |
-| `title`   | Name of the audit                                                     |
-| `device`  | `mobile` or `desktop`                                                 |
-| `timeout` | Optional time limit for each step in milliseconds, `30000` by default |
-| `steps`   | Browser steps, in order                                               |
+| Field        | Value                                                                 |
+| ------------ | --------------------------------------------------------------------- |
+| `title`      | Name of the audit                                                     |
+| `device`     | `mobile` or `desktop`                                                 |
+| `timeout`    | Optional time limit for each step in milliseconds, `30000` by default |
+| `throttling` | Optional slower network and CPU for the whole audit                   |
+| `steps`      | Browser steps, in order                                               |
 
 Browser steps such as `navigate`, `click` and `change` are named after the steps in the
 [Chrome DevTools Recorder](https://developer.chrome.com/docs/devtools/recorder). Selectors are written differently from
@@ -60,12 +61,23 @@ Add at least one of these `customStep` steps to choose what is measured:
 - `startNavigation` and `endNavigation` measure a page load.
 - `startTimespan` and `endTimespan` measure the interactions between them.
 - `snapshot` audits the page as it is at that moment.
+- `startTrace` and `stopTrace` record a Chrome performance trace of everything between them. Open the saved
+  `trace-1.json.gz` in the Performance panel of Chrome DevTools. Traces cannot overlap Lighthouse steps.
+
+### Throttling
+
+```json
+{ "throttling": { "latencyMs": 150, "downloadKbps": 1600, "uploadKbps": 750, "cpuSlowdown": 4 } }
+```
+
+`0` means no limit, and a `cpuSlowdown` of `1` is the full speed of your machine. Without `throttling`, Lighthouse
+simulates the network and CPU of its device preset, and traces run at full speed.
 
 ## Options
 
 | Option                 | Purpose                                                                         |
 | ---------------------- | ------------------------------------------------------------------------------- |
-| `-o`, `--output <dir>` | Folder for the report and result                                                |
+| `-o`, `--output <dir>` | Folder for the results                                                          |
 | `--json`               | Print the summary as JSON. Progress and errors go to stderr                     |
 | `--headed`             | Show the browser, to debug a step                                               |
 | `--no-sandbox`         | Turn off Chrome's sandbox, which some containers need. Only for sites you trust |

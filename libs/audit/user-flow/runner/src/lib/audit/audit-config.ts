@@ -1,8 +1,10 @@
 import { defaultConfig, desktopConfig } from 'lighthouse';
 
-import { DEVICE_TYPE, DeviceSchema, type DeviceType } from '@app-speed/audit/core/domain';
+import { DEVICE_TYPE, DeviceSchema } from '@app-speed/audit/core/domain';
+import type { UserFlowAuditDefinition } from '@app-speed/audit/user-flow/domain';
 import { Effect, Schema } from 'effect';
 import { experimentalNavigationConfig } from '../soft-navigation/audits';
+import { navigationWaits } from '../soft-navigation/flow';
 
 export class InvalidDeviceConfigurationError extends Schema.TaggedError<InvalidDeviceConfigurationError>()(
   'InvalidDeviceConfigurationError',
@@ -29,7 +31,30 @@ const LighthouseRunnerSettingsSchema = Schema.Struct({
   }),
 });
 
-export const AuditConfig = Effect.fn('deviceConfig')(function* (deviceType: DeviceType) {
+/**
+ * Lighthouse simulates its preset on a page that loads at full speed. Throttling that was chosen for the audit is
+ * applied by Chrome instead, so Lighthouse observes the same slow page as the rest of the journey.
+ */
+const throttledSettings = ({ throttling, timeout }: Pick<UserFlowAuditDefinition, 'throttling' | 'timeout'>) =>
+  throttling
+    ? {
+        throttlingMethod: 'devtools' as const,
+        throttling: {
+          rttMs: throttling.latencyMs,
+          throughputKbps: throttling.downloadKbps,
+          requestLatencyMs: throttling.latencyMs,
+          downloadThroughputKbps: throttling.downloadKbps,
+          uploadThroughputKbps: throttling.uploadKbps,
+          cpuSlowdownMultiplier: throttling.cpuSlowdown,
+        },
+        ...navigationWaits(timeout),
+      }
+    : {};
+
+export const AuditConfig = Effect.fn('deviceConfig')(function* ({
+  device: deviceType,
+  ...audit
+}: Pick<UserFlowAuditDefinition, 'device' | 'throttling' | 'timeout'>) {
   const devicePreset = lighthouseDevicePresets[deviceType];
   const settings = yield* Schema.decodeUnknownEffect(LighthouseRunnerSettingsSchema)(devicePreset.settings).pipe(
     Effect.mapError(
@@ -43,7 +68,10 @@ export const AuditConfig = Effect.fn('deviceConfig')(function* (deviceType: Devi
   );
 
   return {
-    lighthousePreset: experimentalNavigationConfig(devicePreset),
+    lighthousePreset: experimentalNavigationConfig({
+      ...devicePreset,
+      settings: { ...devicePreset.settings, ...throttledSettings(audit) },
+    }),
     userAgent: settings.emulatedUserAgent,
     defaultViewport: {
       width: settings.screenEmulation.width,

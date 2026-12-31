@@ -61,6 +61,36 @@ export const ReadOnly: Story = {
   args: { initialAudit: READY_AUDIT, modifying: false, primaryAction: 'fork', collapseSteps: true },
 };
 
+const TRACE_AUDIT: AuditDetails = {
+  title: 'Checkout journey',
+  device: 'mobile',
+  timeout: 30000,
+  throttling: { latencyMs: 562.5, downloadKbps: 1475, uploadKbps: 675, cpuSlowdown: 4 },
+  steps: [
+    { type: 'customStep', step: 'startTrace', name: 'Checkout' },
+    { type: 'navigate', url: 'https://example.com' },
+    { type: 'click', selectors: [{ segments: ['#checkout'] }], offsetX: 1, offsetY: 1 },
+    { type: 'customStep', step: 'stopTrace' },
+  ],
+};
+
+/** A trace records everything between its start and its stop. */
+export const Trace: Story = {
+  args: { initialAudit: TRACE_AUDIT, modifying: true, collapseSteps: true },
+};
+
+/** Any network and CPU speed can be entered. */
+export const CustomThrottling: Story = {
+  args: {
+    initialAudit: {
+      ...TRACE_AUDIT,
+      throttling: { latencyMs: 40, downloadKbps: 5000, uploadKbps: 1000, cpuSlowdown: 2 },
+    },
+    modifying: true,
+    collapseSteps: true,
+  },
+};
+
 /** Every step removed: the list offers to add the first one. */
 export const NoSteps: Story = {
   args: {

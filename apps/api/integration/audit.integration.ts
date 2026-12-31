@@ -222,6 +222,84 @@ describe('Audit', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
     expect(body).toContain('Lighthouse flow report');
   });
+
+  describe('trace files', () => {
+    const runnerHeaders = { Authorization: `Bearer ${process.env['RUNNER_API_TOKEN']}` };
+    const content = new Uint8Array(200_000).map((_, index) => index % 251);
+
+    const upload = (auditId: string, file: string, init: RequestInit = {}) =>
+      fetch(`${API_BASE_URL}/api/runner/files/${auditId}/${file}`, {
+        method: 'PUT',
+        headers: { ...runnerHeaders, 'content-type': 'application/gzip' },
+        body: content,
+        ...init,
+      });
+
+    /** Only a claimed audit accepts files. Earlier tests leave other audits in the queue. */
+    async function scheduleAndClaim() {
+      const { auditId } = await ScheduleRequest(TRACE_AUDIT);
+      for (let claimed = ''; claimed !== auditId;) {
+        const response = await fetch(`${API_BASE_URL}/api/runner/claim`, {
+          method: 'POST',
+          headers: { ...runnerHeaders, 'content-type': 'application/json' },
+          body: JSON.stringify({ runnerId: 'runner-e2e' }),
+        }).then((r) => r.json());
+        if (!response.available) throw new Error('The scheduled audit was not available');
+        claimed = response.auditId;
+      }
+      return auditId as string;
+    }
+
+    it('are stored for a running audit and downloaded unchanged', async () => {
+      const auditId = await scheduleAndClaim();
+      const file = crypto.randomUUID();
+      expect((await upload(auditId, file)).status).toBe(200);
+
+      const trace = { type: 'trace', name: 'Home', file, sizeBytes: content.length, durationMs: 1200 };
+      const completed = await CompleteRequest({
+        runnerId: 'runner-e2e',
+        auditId,
+        kind: 'user-flow',
+        status: 'SUCCESS',
+        result: { results: [trace] },
+        durationMs: 321,
+      });
+      expect(completed).toEqual({ ok: true });
+
+      const stored = await fetch(`${USER_FLOW_API_ENDPOINT}${auditId}/result`).then((r) => r.json());
+      expect(stored).toEqual({ status: 'SUCCESS', results: [trace] });
+      const download = await fetch(`${USER_FLOW_API_ENDPOINT}${auditId}/traces/${file}`);
+      expect(download.status).toBe(200);
+      expect(download.headers.get('content-type')).toBe('application/gzip');
+      expect(download.headers.get('content-length')).toBe(String(content.length));
+      expect(new Uint8Array(await download.arrayBuffer())).toEqual(content);
+
+      // There is no Lighthouse report, and the finished audit accepts no more files.
+      expect((await fetch(`${USER_FLOW_API_ENDPOINT}${auditId}/report`)).status).toBe(404);
+      expect((await upload(auditId, crypto.randomUUID())).status).toBe(400);
+    });
+
+    it('are only accepted from the runner and only served for their audit', async () => {
+      const auditId = await scheduleAndClaim();
+      const file = crypto.randomUUID();
+      const anonymous = await upload(auditId, file, { headers: { 'content-type': 'application/gzip' } });
+      expect(anonymous.status).toBe(403);
+      expect((await upload(auditId, file)).status).toBe(200);
+
+      const { auditId: other } = await ScheduleRequest(TRACE_AUDIT);
+      expect((await fetch(`${USER_FLOW_API_ENDPOINT}${other}/traces/${file}`)).status).toBe(404);
+      expect((await fetch(`${USER_FLOW_API_ENDPOINT}${auditId}/traces/${crypto.randomUUID()}`)).status).toBe(404);
+    });
+
+    it('are refused above the size limit', async () => {
+      const auditId = await scheduleAndClaim();
+      const response = await upload(auditId, crypto.randomUUID(), { body: new Uint8Array(50 * 1024 * 1024 + 1) }).catch(
+        // The API may close the connection before it has received everything.
+        () => null,
+      );
+      expect(response?.status ?? 413).toBe(413);
+    });
+  });
 });
 
 const MOCK_AUDIT = {
@@ -232,6 +310,17 @@ const MOCK_AUDIT = {
     { type: 'customStep', step: 'startNavigation', name: 'Initial Navigation' },
     { type: 'navigate', url: 'https://google.com' },
     { type: 'customStep', step: 'endNavigation' },
+  ],
+};
+
+const TRACE_AUDIT = {
+  title: 'Trace',
+  device: 'mobile',
+  throttling: { latencyMs: 150, downloadKbps: 1600, uploadKbps: 750, cpuSlowdown: 4 },
+  steps: [
+    { type: 'customStep', step: 'startTrace', name: 'Home' },
+    { type: 'navigate', url: 'https://google.com' },
+    { type: 'customStep', step: 'stopTrace' },
   ],
 };
 

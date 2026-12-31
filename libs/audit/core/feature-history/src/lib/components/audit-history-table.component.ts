@@ -20,6 +20,11 @@ import {
   DEFAULT_AUDIT_RUN_FILTER,
 } from '../api/audit-history.models';
 
+const MEASUREMENT_LABELS: ReadonlyMap<string, string> = new Map([
+  ['lighthouse', 'Lighthouse'],
+  ['trace', 'Trace'],
+]);
+
 @Component({
   selector: 'ui-audit-history-table',
   standalone: true,
@@ -354,6 +359,14 @@ export class AuditHistoryTableComponent {
     if (!change.isUserInput) return;
     if (!change.selected && this.activeStatuses.length === 1) change.source.select();
     else this.statusToggled.emit(status);
+  }
+
+  /** What the audit records. Runs from an older API don't list it, so those show their kind. */
+  measurementLabel({ kind, measurementTypes }: AuditRunSummary): string {
+    if (measurementTypes?.length) {
+      return measurementTypes.map((type) => MEASUREMENT_LABELS.get(type) ?? type).join(', ');
+    }
+    return kind === 'user-flow' ? 'User flow' : kind;
   }
 
   statusLabel(run: AuditRunSummary): string {

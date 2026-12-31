@@ -57,12 +57,12 @@ const getRunnerId = Effect.gen(function* () {
   return resolvedRunnerId;
 });
 
-const getApiBaseUrl = Effect.gen(function* () {
+export const getApiBaseUrl = Effect.gen(function* () {
   const baseUrl = yield* baseUrlConfig;
   return baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
 });
 
-const getHttpClient = Effect.gen(function* () {
+export const getHttpClient = Effect.gen(function* () {
   const token = yield* Config.Redacted('RUNNER_API_TOKEN');
   return (yield* HttpClient.HttpClient).pipe(
     HttpClient.filterStatusOk,

@@ -6,4 +6,7 @@ import { Effect, Layer } from 'effect';
 
 import { cli } from './cli';
 
-cli(argv.slice(2)).pipe(Effect.provide(Layer.merge(NodeServices.layer, UserFlowDriver.layer)), NodeRuntime.runMain);
+cli(argv.slice(2)).pipe(
+  Effect.provide(Layer.provideMerge(UserFlowDriver.layer, NodeServices.layer)),
+  NodeRuntime.runMain,
+);

@@ -87,4 +87,44 @@ describe('full local audit system', () => {
       cy.get('ui-audit-summary', { timeout: 30_000 }).should('be.visible');
     });
   });
+
+  it('records a throttled trace and shows it', function () {
+    this.timeout(300_000);
+    const fixtureBaseUrl = Cypress.env('fixtureBaseUrl');
+    const throttling = { latencyMs: 40, downloadKbps: 10_000, uploadKbps: 5_000, cpuSlowdown: 2 };
+    const audit = {
+      title: 'Traced fixture audit',
+      device: 'desktop',
+      timeout: 30_000,
+      throttling,
+      steps: [
+        { type: 'customStep', step: 'startTrace', name: 'Page load' },
+        { type: 'navigate', url: fixtureBaseUrl },
+        { type: 'click', offsetX: 50, offsetY: 20, selectors: [{ segments: ['#reveal-result'] }] },
+        { type: 'waitForElement', count: 1, selectors: [{ segments: ['#fixture-state.ready'] }], visible: true },
+        { type: 'customStep', step: 'stopTrace' },
+      ],
+    };
+
+    cy.intercept('POST', '/api/audits/user-flow/schedule').as('scheduleAudit');
+    cy.intercept('GET', /\/api\/audits\/user-flow\/[0-9a-f-]+\/traces\/[^/]+$/).as('trace');
+    cy.visit(`/audits/user-flow?audit-details=${encodeURIComponent(JSON.stringify(audit))}`);
+    cy.get('button.submit-btn').should('be.enabled').click();
+    cy.wait('@scheduleAudit').its('request.body.throttling').should('deep.equal', throttling);
+
+    cy.wait('@trace', { requestTimeout: 240_000 }).its('response.statusCode').should('equal', 200);
+    cy.get('viewer-trace-report').should('contain.text', 'FCP').and('contain.text', 'Transferred');
+    cy.contains('viewer-trace-result', '10 Mbps, 40 ms latency, 2× slower CPU').should('be.visible');
+    cy.contains('[data-testid="trace-request"]', 'interaction.js').click();
+    cy.get('viewer-trace-request-details').should('contain.text', 'Wait');
+    cy.get('viewer-trace-main-thread').should('contain.text', 'Longest tasks');
+    cy.get('#trace-frame-details').should('contain.text', 'Total');
+    cy.contains('button', 'Download trace').click();
+    cy.readFile(`${Cypress.config('downloadsFolder')}/Page-load.json.gz`, null).then(async (file: Uint8Array) => {
+      const json = new Blob([new Uint8Array(file)]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const { traceEvents } = await new Response(json).json();
+      expect(traceEvents.length).to.be.greaterThan(100);
+    });
+    cy.get('ui-audit-summary').should('not.exist');
+  });
 });

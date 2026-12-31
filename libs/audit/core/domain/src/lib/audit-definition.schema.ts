@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 
 import { DeviceSchema } from './shared/device-type';
+import { ThrottlingSchema } from './shared/throttling';
 
 const NonNegativeIntSchema = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
 const NonNegativeIntFromStringSchema = Schema.NumberFromString.check(
@@ -18,6 +19,8 @@ export const AuditDefinitionBaseSchema = Schema.Struct({
   title: Schema.NonEmptyString,
   device: DeviceSchema,
   timeout: AuditTimeoutSchema,
+  /** Applies to the whole audit. Without it, Lighthouse simulates its device preset and traces are not throttled. */
+  throttling: Schema.optional(ThrottlingSchema),
 });
 
 export type AuditDefinitionBase = typeof AuditDefinitionBaseSchema.Type;

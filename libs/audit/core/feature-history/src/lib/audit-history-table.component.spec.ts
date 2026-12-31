@@ -50,6 +50,21 @@ describe('AuditHistoryTableComponent', () => {
     element.querySelector<HTMLButtonElement>('.audit-title')?.click();
     expect(host.onRunSelected).toHaveBeenCalledExactlyOnceWith(host.runs()[0]);
   });
+
+  it('shows what each run measures', async () => {
+    host.runs.set([
+      { ...host.runs()[0], measurementTypes: ['trace'] },
+      { ...host.runs()[0], auditId: 'audit-2', measurementTypes: ['lighthouse', 'trace'] },
+    ]);
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(
+      Array.from(element.querySelectorAll('.metadata > span:first-child'), (label) => label.textContent?.trim()),
+    ).toEqual(['Trace', 'Lighthouse, Trace']);
+  });
+
   it('expands run details without navigating, then collapses them', async () => {
     const element: HTMLElement = fixture.nativeElement;
     const toggle = element.querySelector<HTMLButtonElement>('.details-toggle');

@@ -1,12 +1,12 @@
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { HttpApiBuilder, HttpApiError } from 'effect/http-api';
-import { Duration, Effect, Schedule, Stream, Schema } from 'effect';
+import { Duration, Effect, Option, Schedule, Stream, Schema } from 'effect';
 
 import { Identity } from '@app-speed/platform/identity';
 import { WorkspaceStore } from '@app-speed/workspace/api-runtime';
 import { AuditNotFoundError } from '@app-speed/audit/core/api-contract';
 import { auditRequestProject, scopedHistoryHandler, RunnerLifecycle } from '@app-speed/audit/core/api-runtime';
-import { AuditRepo, type AuditRunId } from '@app-speed/audit/core/persistence';
+import { AuditFileStore, AuditRepo, type AuditRunId } from '@app-speed/audit/core/persistence';
 import { UserFlowApi } from '@app-speed/audit/user-flow/api-contract';
 import {
   getPartialResults,
@@ -70,6 +70,7 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
     const scheduler = yield* UserFlowAuditScheduler;
     const repo = yield* AuditRepo;
     const userFlowRepo = yield* UserFlowAuditRepo;
+    const files = yield* AuditFileStore;
     const runnerLifecycle = yield* RunnerLifecycle;
 
     return handlers
@@ -179,12 +180,30 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
             yield* requireUserFlowRun(request.params.id);
             const result = yield* userFlowRepo.getResultByRunId(request.params.id);
             if (result === null || result.status !== 'SUCCESS') return yield* new HttpApiError.NotFound();
-            const lighthouse = result.results.find(({ type }) => type === 'lighthouse');
+            const lighthouse = result.results.find((measurement) => measurement.type === 'lighthouse');
             if (lighthouse === undefined) return yield* new HttpApiError.NotFound();
             return lighthouse.reportHtml;
           }).pipe(
             Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
             Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),
+          ),
+        ),
+      )
+      .handle(
+        'traceByFile',
+        Effect.fn('api.userFlowAudit.traceByFile')((request) =>
+          Effect.gen(function* () {
+            const { id, file } = request.params;
+            yield* requireUserFlowRun(id);
+            const trace = yield* files.get({ auditId: id, file });
+            if (Option.isNone(trace)) return yield* new HttpApiError.NotFound();
+            return HttpServerResponse.stream(trace.value.content, {
+              contentType: 'application/gzip',
+              contentLength: trace.value.sizeBytes,
+            });
+          }).pipe(
+            Effect.tapErrorTag('AuditFileStoreError', (error) => Effect.logError('Reading a trace failed', error)),
+            Effect.catchTag(['QueryError', 'SchemaError', 'AuditFileStoreError'], () => new HttpApiError.BadRequest()),
           ),
         ),
       )

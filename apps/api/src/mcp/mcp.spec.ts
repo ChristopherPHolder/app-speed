@@ -450,6 +450,7 @@ describe('App Speed MCP server', () => {
     expect(await ok('member', 'get_user_flow_audit_result', { auditId })).toEqual({
       status: 'SUCCESS',
       url: `https://appspeed.dev/audits/user-flow/${auditId}`,
+      traces: [],
       steps: [
         {
           name: 'Home',

@@ -7,6 +7,10 @@ import { ConfigProvider, Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { SqliteDbClient } from './sqlite-db';
 
+const resultsBeforeTraces = `CREATE TABLE audit_results(id TEXT PRIMARY KEY);
+  CREATE TABLE user_flow_audit_results(result_id TEXT PRIMARY KEY NOT NULL REFERENCES audit_results(id),
+    flow_result_record_key TEXT NOT NULL, report_html_record_key TEXT NOT NULL);`;
+
 const providePath = (path: string) => ConfigProvider.fromUnknown({ SQLITE_PATH: path });
 
 describe('SQLite database boundaries', () => {
@@ -15,7 +19,7 @@ describe('SQLite database boundaries', () => {
     const path = join(directory, 'audit.sqlite');
     const client = createClient({ url: `file:${path}` });
     try {
-      await client.execute('PRAGMA user_version = 5');
+      await client.execute('PRAGMA user_version = 6');
       const exit = await Effect.runPromiseExit(
         Effect.scoped(
           Effect.gen(function* () {
@@ -27,7 +31,7 @@ describe('SQLite database boundaries', () => {
         ),
       );
       expect(exit._tag).toBe('Failure');
-      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(5);
+      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(6);
     } finally {
       client.close();
       await rm(directory, { recursive: true, force: true });
@@ -39,7 +43,8 @@ describe('SQLite database boundaries', () => {
     const path = join(directory, 'audit.sqlite');
     const client = createClient({ url: `file:${path}` });
     try {
-      await client.executeMultiple(`CREATE TABLE audit_templates(id TEXT PRIMARY KEY);
+      await client.executeMultiple(`${resultsBeforeTraces}
+        CREATE TABLE audit_templates(id TEXT PRIMARY KEY);
         INSERT INTO audit_templates VALUES ('existing-template');
         CREATE TABLE audit_runs(id TEXT PRIMARY KEY,created_at INTEGER);
         INSERT INTO audit_runs VALUES ('existing-public',1); PRAGMA user_version=1;`);
@@ -61,7 +66,7 @@ describe('SQLite database boundaries', () => {
           Effect.provideService(ConfigProvider.ConfigProvider, providePath(path)),
         ),
       );
-      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(4);
+      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(5);
     } finally {
       client.close();
       await rm(directory, { recursive: true, force: true });
@@ -73,7 +78,8 @@ describe('SQLite database boundaries', () => {
     const path = join(directory, 'audit.sqlite');
     const client = createClient({ url: `file:${path}` });
     try {
-      await client.executeMultiple(`CREATE TABLE audit_templates(id TEXT PRIMARY KEY);
+      await client.executeMultiple(`${resultsBeforeTraces}
+        CREATE TABLE audit_templates(id TEXT PRIMARY KEY);
         CREATE TABLE audit_runs(id TEXT PRIMARY KEY,created_at INTEGER,project_id TEXT);
         INSERT INTO audit_runs VALUES ('existing-project','1','project'); PRAGMA user_version=2;`);
       await Effect.runPromise(
@@ -91,7 +97,38 @@ describe('SQLite database boundaries', () => {
           Effect.provideService(ConfigProvider.ConfigProvider, providePath(path)),
         ),
       );
-      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(4);
+      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(5);
+    } finally {
+      client.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps Lighthouse results and accepts results without one when upgrading from version four', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'sqlite-upgrade-results-'));
+    const path = join(directory, 'audit.sqlite');
+    const client = createClient({ url: `file:${path}` });
+    try {
+      await client.executeMultiple(`${resultsBeforeTraces}
+        INSERT INTO audit_results VALUES ('existing'), ('trace');
+        INSERT INTO user_flow_audit_results VALUES ('existing', 'flow', 'report'); PRAGMA user_version=4;`);
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const db = yield* SqliteDbClient;
+          yield* db.run((current) =>
+            current.run(sql`INSERT INTO user_flow_audit_results (result_id, results) VALUES ('trace', '[]')`),
+          );
+          expect(
+            yield* db.run((current) => current.all(sql`SELECT * FROM user_flow_audit_results ORDER BY result_id`)),
+          ).toEqual([
+            { result_id: 'existing', flow_result_record_key: 'flow', report_html_record_key: 'report', results: null },
+            { result_id: 'trace', flow_result_record_key: null, report_html_record_key: null, results: '[]' },
+          ]);
+        }).pipe(
+          Effect.provide(SqliteDbClient.live),
+          Effect.provideService(ConfigProvider.ConfigProvider, providePath(path)),
+        ),
+      );
     } finally {
       client.close();
       await rm(directory, { recursive: true, force: true });

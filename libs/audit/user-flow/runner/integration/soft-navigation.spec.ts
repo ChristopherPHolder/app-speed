@@ -80,6 +80,13 @@ async function createFlow(
   return new ExperimentalUserFlow(flow, plan);
 }
 
+const createExtension = (page: Page, flow: ExperimentalUserFlow) =>
+  new UserFlowRunnerExtension(browser, page, {
+    flow,
+    traces: { start: async () => undefined, stop: async () => undefined },
+    restoreThrottling: async () => undefined,
+  });
+
 describe('Lighthouse navigation experiment in Chrome', () => {
   it('measures a soft navigation through the replay start/end navigation steps', async () => {
     const page = await browser.newPage();
@@ -95,7 +102,7 @@ describe('Lighthouse navigation experiment in Chrome', () => {
       await flow.startNavigation({ name: 'Initial page load' });
       await page.goto(baseUrl);
       await flow.endNavigation();
-      const extension = new UserFlowRunnerExtension(browser, page, flow);
+      const extension = createExtension(page, flow);
       await page.evaluate(() => localStorage.setItem('session', 'preserved'));
       const observedInteractions = await page.evaluateHandle(() => {
         const entries: PerformanceEventTiming[] = [];
@@ -482,9 +489,7 @@ describe('failed replay partial results in Chrome', () => {
         { type: 'customStep', name: 'endTimespan' },
       ];
       const replay = await Effect.runPromise(
-        runPuppeteerReplay({ title: 'Partial journey', steps }, new UserFlowRunnerExtension(browser, page, flow)).pipe(
-          Effect.result,
-        ),
+        runPuppeteerReplay({ title: 'Partial journey', steps }, createExtension(page, flow)).pipe(Effect.result),
       );
       expect(Result.isFailure(replay)).toBe(true);
       if (Result.isFailure(replay))

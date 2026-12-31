@@ -1,8 +1,13 @@
-import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
-import type { DeviceType } from '@app-speed/audit/core/domain';
+import { FormArray, FormControl, FormGroup, type ValidatorFn, Validators } from '@angular/forms';
+import { Schema } from 'effect';
+import { ThrottlingSchema, type DeviceType, type Throttling } from '@app-speed/audit/core/domain';
 import type { UserFlowAuditStep } from '@app-speed/audit/user-flow/domain';
 import { AuditDetails } from '../audit-details';
 import { BuilderStepFormGroup, findStepSpec } from '../step-form';
+
+const isThrottling = Schema.is(ThrottlingSchema);
+const validThrottling: ValidatorFn = ({ value }) =>
+  value === null || isThrottling(value) ? null : { throttling: true };
 
 export type StepSelection = string;
 export type Step = UserFlowAuditStep | { type: '' };
@@ -11,6 +16,8 @@ export class AuditFormGroup extends FormGroup<{
   title: FormControl<string>;
   device: FormControl<DeviceType>;
   timeout: FormControl<number>;
+  /** Null leaves the network and CPU to each measurement. */
+  throttling: FormControl<Throttling | null>;
   steps: FormArray<StepFormGroup>;
 }> {
   constructor(audit: AuditDetails) {
@@ -27,11 +34,17 @@ export class AuditFormGroup extends FormGroup<{
         validators: [Validators.required],
         nonNullable: true,
       }),
+      throttling: new FormControl<Throttling | null>(audit.throttling ?? null, { validators: [validThrottling] }),
       steps: new FormArray<StepFormGroup>(
         audit.steps.map((step) => new StepFormGroup(step)),
         { validators: [Validators.required] },
       ),
     });
+  }
+
+  toAudit(): AuditDetails {
+    const { throttling, ...audit } = this.getRawValue();
+    return { ...audit, ...(throttling ? { throttling } : {}) } as unknown as AuditDetails;
   }
 
   addStepAt(index: number) {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -63,7 +63,7 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-type Scenario = { replay?: unknown; start?: unknown; result?: unknown };
+type Scenario = { replay?: unknown; start?: unknown; result?: unknown; traces?: ReadonlyArray<string> };
 
 /** Runs the CLI against a fake browser and returns its exit code. */
 const run = async (args: ReadonlyArray<string>, scenario: Scenario = {}) => {
@@ -75,9 +75,24 @@ const run = async (args: ReadonlyArray<string>, scenario: Scenario = {}) => {
         if (scenario.start) return yield* Effect.fail(scenario.start);
         return {
           replay: () => (scenario.replay ? Effect.fail(scenario.replay) : Effect.void),
-          result: Effect.succeed({
-            results: [{ type: 'lighthouse', flowResult: scenario.result ?? flowResult, reportHtml: '<html></html>' }],
-          }),
+          results: Effect.succeed([
+            ...(scenario.result === null
+              ? []
+              : [
+                  {
+                    type: 'lighthouse' as const,
+                    flowResult: scenario.result ?? flowResult,
+                    reportHtml: '<html></html>',
+                  },
+                ]),
+            ...(scenario.traces ?? []).map((file) => ({
+              type: 'trace' as const,
+              name: 'Checkout',
+              file,
+              sizeBytes: 2_340_000,
+              durationMs: 12_345,
+            })),
+          ]),
           dispose: Effect.void,
         };
       }),
@@ -156,6 +171,37 @@ describe('app-speed audit', () => {
       status: 'FAILURE',
       error: { message: 'Step 2 (click) failed. Target element was not found.', diagnostics: { stepOrdinal: 2 } },
       steps: [],
+    });
+  });
+
+  it('saves traces and replaces those of an earlier run', async () => {
+    const recorded = join(directory, 'recorded.json.gz');
+    await writeFile(recorded, 'trace');
+    const output = join(directory, 'results');
+    const file = await writeAudit(audit);
+    await run(['audit', file, '-o', output], { traces: [recorded, recorded] });
+    const { code, stdout } = await run(['audit', file, '-o', output], { traces: [recorded], result: null });
+
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/\nCheckout\n {2}Trace of 12\.3 s · 2\.3 MB\n\nTrace {3}\S+trace-1\.json\.gz$/);
+    expect(await readdir(output)).toEqual(['trace-1.json.gz']);
+    expect(await readFile(join(output, 'trace-1.json.gz'), 'utf8')).toBe('trace');
+  });
+
+  it('keeps the trace of a failed journey', async () => {
+    const recorded = join(directory, 'recorded.json.gz');
+    await writeFile(recorded, 'trace');
+    const { code, stdout } = await run(['audit', await writeAudit(audit), '-o', directory, '--json'], {
+      replay: replayFailure,
+      result: null,
+      traces: [recorded],
+    });
+
+    expect(code).toBe(2);
+    expect(JSON.parse(stdout)).toMatchObject({
+      status: 'FAILURE',
+      traces: [{ name: 'Checkout', durationMs: 12_345 }],
+      files: { report: null, result: null, traces: [join(directory, 'trace-1.json.gz')] },
     });
   });
 
