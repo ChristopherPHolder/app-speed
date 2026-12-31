@@ -17,6 +17,7 @@ and browser runner live together in this Nx monorepo.
 - Review scheduled, running, and completed audits in history.
 - Extract screenshots and create filmstrips from Chrome traces locally in the browser.
 - Sign in to organize audits into projects within workspaces, with membership and project access controls.
+- Run the same audits on your own machine from a JSON file with the [CLI](apps/cli/README.md).
 - Connect Claude or ChatGPT to schedule audits and manage workspaces from chat through the
   [MCP connector](docs/deployment/mcp-connector.md).
 
@@ -72,6 +73,7 @@ For storage options and remote runners, see the [API configuration](apps/api/REA
 | `apps/portal`        | Angular application shell and routes                                       |
 | `apps/api`           | API composition and audit scheduling                                       |
 | `apps/runner`        | Browser runner entry point                                                 |
+| `apps/cli`           | `app-speed` command for running audits locally, published to npm           |
 | `apps/design-system` | UI component Storybook                                                     |
 | `libs/audit`         | Audit contracts, domain logic, persistence, execution, and portal features |
 | `libs/workspace`     | Workspace and project domain logic and API runtime                         |
@@ -100,4 +102,5 @@ Use [GitHub Issues](https://github.com/ChristopherPHolder/app-speed/issues) to r
 - [Angular secondary entry point conventions](docs/conventions/angular-secondary-entry-points.md)
 - [Production authentication setup](docs/deployment/initial-auth-production.md)
 - [MCP connector for Claude and ChatGPT](docs/deployment/mcp-connector.md)
+- [CLI release](docs/deployment/cli-release.md)
 - [Backend observability](docs/observability-backend.md)

@@ -1,6 +1,7 @@
 export { AuditExecutor } from './lib/audit/audit-executor';
 export { CoreRunnerExtension } from './lib/audit/runner-extension';
-export { RunnerContext } from './lib/audit/runner-context';
+export { BrowserLaunchError, BrowserSettings, RunnerContext } from './lib/audit/runner-context';
 export { NO_SOFT_NAVIGATION_MESSAGE, runPuppeteerReplay } from './lib/audit/replay';
+export { toErrorPayload } from './lib/audit/error-payload';
 export { processQueue } from './lib/queue/process-queue';
 export type { AuditClaim } from './lib/queue/control-plane.effect';

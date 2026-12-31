@@ -80,6 +80,10 @@ export default [
               onlyDependOnLibsWithTags: ['scope:runner', 'scope:audit', 'scope:shared'],
             },
             {
+              sourceTag: 'scope:cli',
+              onlyDependOnLibsWithTags: ['scope:cli', 'scope:audit', 'scope:shared'],
+            },
+            {
               sourceTag: 'runtime:web',
               onlyDependOnLibsWithTags: ['runtime:web', 'runtime:agnostic'],
             },

@@ -287,6 +287,9 @@ importers:
       '@nx/plugin':
         specifier: 24.0.6
         version: 24.0.6(183ca406f910c1afd3b5ab52b367313a)
+      '@nx/rolldown':
+        specifier: 24.0.6
+        version: 24.0.6(@babel/traverse@7.29.8)(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23))(nx@24.0.6(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23)))(rolldown@1.2.7)
       '@nx/storybook':
         specifier: 24.0.6
         version: 24.0.6(@babel/traverse@7.29.8)(@nx/jest@24.0.6(6d3d37cb38719aac69a3d29ea0c71c0c))(@nx/web@24.0.6(a12c3459cc0f5a25cece2b477c3be354))(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23))(@zkochan/js-yaml@0.0.7)(cypress@15.21.1)(eslint@10.10.0(jiti@2.7.0))(nx@24.0.6(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23)))(storybook@10.6.7(@types/react@19.2.14)(prettier@3.9.10)(react@18.3.1))(typescript@6.0.3)
@@ -479,6 +482,9 @@ importers:
       replace-json-property:
         specifier: ^1.9.0
         version: 1.9.0
+      rolldown:
+        specifier: 1.2.7
+        version: 1.2.7
       storybook:
         specifier: 10.6.7
         version: 10.6.7(@types/react@19.2.14)(prettier@3.9.10)(react@18.3.1)
@@ -4612,6 +4618,14 @@ packages:
       '@nx/vitest': 24.0.6
     peerDependenciesMeta:
       '@nx/vitest':
+        optional: true
+
+  '@nx/rolldown@24.0.6':
+    resolution: {integrity: sha512-nI1XLlfJ5ZMfAYu9Y1xLSkfNB5YhiUdYMuspxaDiVuAls1Bb0nKwkusECWsrn0hm7BIHGgmcPLaYR+wO0Xomcg==}
+    peerDependencies:
+      rolldown: ^1.0.0
+    peerDependenciesMeta:
+      rolldown:
         optional: true
 
   '@nx/storybook@24.0.6':
@@ -19632,6 +19646,22 @@ snapshots:
       - ts-jest
       - ts-node
       - typescript
+      - verdaccio
+
+  '@nx/rolldown@24.0.6(@babel/traverse@7.29.8)(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23))(nx@24.0.6(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23)))(rolldown@1.2.7)':
+    dependencies:
+      '@nx/devkit': 24.0.6(nx@24.0.6(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23)))
+      '@nx/js': 24.0.6(@babel/traverse@7.29.8)(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23))(nx@24.0.6(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23)))
+      tslib: 2.8.1
+    optionalDependencies:
+      rolldown: 1.2.7
+    transitivePeerDependencies:
+      - '@babel/traverse'
+      - '@swc-node/register'
+      - '@swc/cli'
+      - '@swc/core'
+      - nx
+      - supports-color
       - verdaccio
 
   '@nx/storybook@24.0.6(@babel/traverse@7.29.8)(@nx/jest@24.0.6(6d3d37cb38719aac69a3d29ea0c71c0c))(@nx/web@24.0.6(a12c3459cc0f5a25cece2b477c3be354))(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23))(@zkochan/js-yaml@0.0.7)(cypress@15.21.1)(eslint@10.10.0(jiti@2.7.0))(nx@24.0.6(@swc-node/register@1.12.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.2(@swc/helpers@0.5.23)))(storybook@10.6.7(@types/react@19.2.14)(prettier@3.9.10)(react@18.3.1))(typescript@6.0.3)':

@@ -1,4 +1,4 @@
-import { Cause, Clock, Config, Duration, Effect, Exit, Option, Ref } from 'effect';
+import { Clock, Config, Duration, Effect, Exit, Ref } from 'effect';
 import {
   type AuditClaim,
   claimNextAudit,
@@ -7,37 +7,7 @@ import {
   sendRunnerHeartbeat,
 } from './control-plane.effect';
 import { AuditExecutor } from '../audit/audit-executor';
-
-export const toErrorPayload = (cause: Cause.Cause<unknown>) => {
-  const failure = Cause.findErrorOption(cause);
-  if (Option.isSome(failure)) {
-    const error = failure.value;
-    if (error instanceof Error) {
-      return {
-        name: error.name,
-        message: error.message,
-        stack: error.stack ?? '',
-        ...('diagnostics' in error ? { diagnostics: error.diagnostics } : {}),
-        ...('partialResult' in error ? { partialResult: error.partialResult } : {}),
-      };
-    }
-    if (typeof error === 'string') {
-      return { name: 'Error', message: error, stack: '' };
-    }
-    if (error && typeof error === 'object') {
-      const record = error as Record<string, unknown>;
-      return {
-        name: typeof record['name'] === 'string' ? record['name'] : 'Error',
-        message: typeof record['message'] === 'string' ? record['message'] : Cause.pretty(cause),
-        stack: typeof record['stack'] === 'string' ? record['stack'] : '',
-        ...(record['diagnostics'] ? { diagnostics: record['diagnostics'] } : {}),
-        ...(record['partialResult'] ? { partialResult: record['partialResult'] } : {}),
-      };
-    }
-  }
-
-  return { name: 'Error', message: Cause.pretty(cause), stack: '' };
-};
+import { toErrorPayload } from '../audit/error-payload';
 
 const runnerIdleTimeoutMsConfig = Config.Int('RUNNER_IDLE_TIMEOUT_MS').pipe(Config.withDefault(60_000));
 const runnerIdlePollIntervalMsConfig = Config.Int('RUNNER_IDLE_POLL_INTERVAL_MS').pipe(Config.withDefault(5_000));
