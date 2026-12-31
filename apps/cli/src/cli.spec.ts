@@ -75,7 +75,9 @@ const run = async (args: ReadonlyArray<string>, scenario: Scenario = {}) => {
         if (scenario.start) return yield* Effect.fail(scenario.start);
         return {
           replay: () => (scenario.replay ? Effect.fail(scenario.replay) : Effect.void),
-          result: Effect.succeed({ flowResult: (scenario.result ?? flowResult) as never, reportHtml: '<html></html>' }),
+          result: Effect.succeed({
+            results: [{ type: 'lighthouse', flowResult: scenario.result ?? flowResult, reportHtml: '<html></html>' }],
+          }),
           dispose: Effect.void,
         };
       }),

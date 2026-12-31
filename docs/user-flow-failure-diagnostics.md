@@ -6,11 +6,13 @@ Each entry records its type, measurement name when available, URL, selector alte
 `completed`, `failed` or `skipped` status. Replay steps and Lighthouse measurements have different indices.
 
 The runner asks Lighthouse for results from completed measurements before disposing the flow and browser. It stores
-these as `error.partialResult` with the failed run using the existing error JSON column, in both PostgreSQL and SQLite.
+these as typed results in `error.partialResults` with the failed run using the existing error JSON column, in both
+PostgreSQL and SQLite. Older failures have a single Lighthouse result in `error.partialResult`; the API returns it as
+`partialResults` too.
 No migration is required. Recovery is bounded to 30 seconds; an unavailable partial report does not replace the replay
 failure. In-progress measurements and subsequent measurements are excluded by Lighthouse.
 
-The HTTP result endpoint exposes the structured error and partial Lighthouse result. The audit detail page highlights
+The HTTP result endpoint exposes the structured error and partial results. The audit detail page highlights
 the failed replay action and renders saved measurements using the existing viewer. MCP `get_user_flow_audit_result`
 returns `error.diagnostics` and a top-level `partialResult` with the same category scores, metrics and recommendations
 as successful results. Historical errors without diagnostics or partial results remain supported. Project authorization

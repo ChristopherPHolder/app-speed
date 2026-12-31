@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Match, Schema } from 'effect';
 
 import type { UserFlowAuditDefinition } from '../audit.schema';
 import { UserflowStepSchema } from '../lighthouse-userflow/lighthouse-userflow-step';
@@ -24,6 +24,12 @@ export type CompletedMeasurement = typeof CompletedMeasurementSchema.Type;
 
 export const CompletedMeasurementsSchema = Schema.NonEmptyArray(CompletedMeasurementSchema);
 export type CompletedMeasurements = typeof CompletedMeasurementsSchema.Type;
+
+/** Leaves out the files, which are large and served separately. */
+export const withoutFiles: (result: CompletedMeasurement) => MeasurementResult =
+  Match.type<CompletedMeasurement>().pipe(
+    Match.discriminatorsExhaustive('type')({ lighthouse: ({ type, flowResult }) => ({ type, flowResult }) }),
+  );
 
 const isLighthouseStep = Schema.is(UserflowStepSchema);
 

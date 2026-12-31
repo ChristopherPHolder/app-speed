@@ -165,6 +165,31 @@ describe('Audit', () => {
     expect((await fetch(`${API_BASE_URL}/api/audit/runs/STUB_ID`)).status).toBe(404);
   });
 
+  it.each([
+    ['typed', { partialResults: [{ type: 'lighthouse', flowResult: { steps: [] } }] }],
+    ['untyped', { partialResult: { steps: [] } }],
+  ])('returns %s results completed before a failure', async (_, partial) => {
+    const { auditId } = await ScheduleRequest(MOCK_AUDIT);
+    await CompleteRequest({
+      runnerId: 'runner-e2e',
+      auditId,
+      kind: 'user-flow',
+      status: 'FAILURE',
+      error: { name: 'ReplayExecutionError', message: 'Timed out', stack: '', ...partial },
+      durationMs: 321,
+    });
+
+    expect(await fetch(`${USER_FLOW_API_ENDPOINT}${auditId}/result`).then((r) => r.json())).toEqual({
+      status: 'FAILURE',
+      error: {
+        name: 'ReplayExecutionError',
+        message: 'Timed out',
+        stack: '',
+        partialResults: [{ type: 'lighthouse', flowResult: { steps: [] } }],
+      },
+    });
+  });
+
   it('should return stored lighthouse html report', async () => {
     const scheduleResponse = await ScheduleRequest(MOCK_AUDIT);
 
@@ -174,13 +199,21 @@ describe('Audit', () => {
       kind: 'user-flow',
       status: 'SUCCESS',
       result: {
-        flowResult: { score: 0.9 },
-        reportHtml: '<!doctype html><html><body>Lighthouse flow report</body></html>',
+        results: [
+          {
+            type: 'lighthouse',
+            flowResult: { score: 0.9 },
+            reportHtml: '<!doctype html><html><body>Lighthouse flow report</body></html>',
+          },
+        ],
       },
       durationMs: 321,
     });
 
     expect(completeResponse).toEqual({ ok: true });
+
+    const stored = await fetch(`${USER_FLOW_API_ENDPOINT}${scheduleResponse.auditId}/result`).then((r) => r.json());
+    expect(stored).toEqual({ status: 'SUCCESS', results: [{ type: 'lighthouse', flowResult: { score: 0.9 } }] });
 
     const res = await fetch(`${USER_FLOW_API_ENDPOINT}${scheduleResponse.auditId}/report`);
     const body = await res.text();

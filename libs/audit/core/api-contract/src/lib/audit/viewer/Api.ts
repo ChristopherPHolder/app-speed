@@ -5,7 +5,8 @@ import { AuditErrorSchema, AuditId, AuditNotFoundError, AuditResultStatusSchema 
 
 const AuditResultSuccessSchema = Schema.Struct({
   status: AuditResultStatusSchema.pick(['SUCCESS']),
-  result: Schema.Unknown,
+  /** Ordered results. Each has a `type`; the audit kind defines the types and their content. */
+  results: Schema.NonEmptyArray(Schema.Unknown),
 });
 
 const AuditResultFailureSchema = Schema.Struct({

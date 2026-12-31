@@ -18,8 +18,9 @@ const claim: AuditClaim = {
   },
 };
 const report: UserFlowExecutionResult = {
-  flowResult: { name: 'Navigation audit', steps: [] },
-  reportHtml: '<html>report</html>',
+  results: [
+    { type: 'lighthouse', flowResult: { name: 'Navigation audit', steps: [] }, reportHtml: '<html>report</html>' },
+  ],
 };
 const replayFailure = new Error('net::ERR_NAME_NOT_RESOLVED');
 const setupFailure = new Error('flow setup failed');
@@ -102,7 +103,7 @@ describe('executeUserFlowAudit resource lifetime', () => {
           assert.deepEqual(result.failure, {
             name: 'Error',
             message: replayFailure.message,
-            partialResult: report.flowResult,
+            partialResults: [{ type: 'lighthouse', flowResult: { name: 'Navigation audit', steps: [] } }],
           });
         assert.deepEqual(yield* Ref.get(state.events), [
           'browser opened',

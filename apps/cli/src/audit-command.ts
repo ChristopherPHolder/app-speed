@@ -2,7 +2,8 @@ import { Cause, Console, Effect, Option, Schema } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 import { BrowserSettings, toErrorPayload } from '@app-speed/audit/core/runner';
 import {
-  summarizeFlowResult,
+  getPartialResults,
+  summarizeResults,
   USER_FLOW_AUDIT_KIND,
   UserFlowFailureSchema,
   type UserFlowAuditDefinition,
@@ -38,12 +39,13 @@ const printFiles = Effect.fn('printFiles')(function* ({ report, result }: SavedF
 
 const reportFailure = Effect.fn('reportFailure')(function* (failure: Failure, directory: string, json: boolean) {
   const message = describeFailure(failure);
-  const partial = failure.partialResult;
-  const summary =
-    partial === undefined ? undefined : yield* summarizeFlowResult(partial).pipe(Effect.orElseSucceed(() => undefined));
+  const partialResults = getPartialResults(failure);
+  const summary = yield* summarizeResults(partialResults).pipe(Effect.orElseSucceed(() => undefined));
   // The first step can fail before Lighthouse has measured anything.
   const completed = summary !== undefined && summary.steps.length > 0 ? summary : undefined;
-  const files = completed ? yield* saveResult(directory, { flowResult: partial, reportHtml: null }) : undefined;
+  const files = completed
+    ? yield* saveResult(directory, { flowResult: partialResults[0].flowResult, reportHtml: null })
+    : undefined;
 
   if (json) {
     const { diagnostics } = failure;
@@ -69,7 +71,7 @@ const runAudit = Effect.fn('runAudit')(function* (
   // Progress goes to stderr, so stdout only has the result.
   yield* Console.error(`Running "${audit.title}" on ${audit.device}…\n`);
 
-  const { flowResult, reportHtml } = yield* executeUserFlowAudit({
+  const { results } = yield* executeUserFlowAudit({
     auditId: 'local',
     kind: USER_FLOW_AUDIT_KIND,
     definition: audit,
@@ -84,8 +86,8 @@ const runAudit = Effect.fn('runAudit')(function* (
     ),
   );
 
-  const files = yield* saveResult(directory, { flowResult, reportHtml });
-  const summary = yield* summarizeFlowResult(flowResult).pipe(Effect.orDie);
+  const files = yield* saveResult(directory, results[0]);
+  const summary = yield* summarizeResults(results).pipe(Effect.orDie);
   if (json) return yield* Console.log(JSON.stringify({ status: 'SUCCESS', steps: summary.steps, files }, null, 2));
   yield* Console.log(formatSummary(summary));
   yield* printFiles(files);

@@ -1,7 +1,11 @@
 import { Effect, Schema } from 'effect';
 
 import type { AuditClaim } from '@app-speed/audit/core/runner';
-import { PuppeteerReplayUserflowRunnerSchema, UserFlowAuditDefinitionSchema } from '@app-speed/audit/user-flow/domain';
+import {
+  PuppeteerReplayUserflowRunnerSchema,
+  UserFlowAuditDefinitionSchema,
+  withoutFiles,
+} from '@app-speed/audit/user-flow/domain';
 
 import { UserFlowDriver } from './user-flow-driver';
 
@@ -20,7 +24,7 @@ export const executeUserFlowAudit = Effect.fn('executeUserFlowAudit')(function* 
             name: error instanceof Error ? error.name : 'ReplayExecutionError',
             message: error instanceof Error ? error.message : 'Replay failed.',
             ...(error && typeof error === 'object' && 'diagnostics' in error ? { diagnostics: error.diagnostics } : {}),
-            ...(partial ? { partialResult: partial.flowResult } : {}),
+            ...(partial ? { partialResults: partial.results.map(withoutFiles) } : {}),
           }),
         ),
       ),
