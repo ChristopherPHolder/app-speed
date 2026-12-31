@@ -29,14 +29,10 @@
     }
   </div>
 
-  @if (screenshots().length > 0) {
+  @if (report().screenshots.length > 0) {
     <div class="lane">
       <span>Screen</span>
-      <div class="screenshots">
-        @for (screenshot of screenshots(); track $index) {
-          <img [src]="screenshot.src" [alt]="screenshot.alt" />
-        }
-      </div>
+      <viewer-trace-filmstrip [screenshots]="report().screenshots" [endMs]="report().endMs" />
     </div>
   }
   <div class="lane">

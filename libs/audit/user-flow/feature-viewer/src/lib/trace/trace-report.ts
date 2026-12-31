@@ -6,6 +6,7 @@ export type TraceReport = {
   readonly endMs: number;
   readonly metrics: ReadonlyArray<TraceMetric>;
   readonly markers: ReadonlyArray<TraceMarker>;
+  /** Every change of the page that was recorded, in order. */
   readonly screenshots: ReadonlyArray<TraceScreenshot>;
   readonly requests: ReadonlyArray<TraceRequest>;
   /** Main-thread time in equal slices of the time axis. */

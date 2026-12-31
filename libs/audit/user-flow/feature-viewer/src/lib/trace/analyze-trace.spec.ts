@@ -105,6 +105,14 @@ const request = (
   ];
 };
 
+const screenshot = (at: number, snapshot: string): Event =>
+  event('Screenshot', at, {
+    cat: 'disabled-by-default-devtools.screenshot',
+    ph: 'O',
+    id: '1',
+    args: { snapshot },
+  });
+
 const byTime = (events: Event[]) => events.sort((a, b) => (a['ts'] as number) - (b['ts'] as number));
 
 describe('analyzeTrace', () => {
@@ -114,12 +122,9 @@ describe('analyzeTrace', () => {
       navigation(100),
       ...request('load-1', PAGE, { start: 101, sent: 121, headers: 200, end: 220 }, { resourceType: 'Document' }),
       ...request('2', APP, { start: 230, sent: 250, headers: 300, end: 330 }, { bytes: 5000, statusCode: 404 }),
-      event('Screenshot', 150, {
-        cat: 'disabled-by-default-devtools.screenshot',
-        ph: 'O',
-        id: '1',
-        args: { snapshot: 'Zmlyc3Q=' },
-      }),
+      screenshot(150, 'Zmlyc3Q='),
+      screenshot(260, 'Zmlyc3Q='),
+      screenshot(300, 'c2Vjb25k'),
       work('RunTask', 340, 80),
       work('EvaluateScript', 345, 60, { url: APP }),
       work('Layout', 350, 10),
@@ -181,10 +186,12 @@ describe('analyzeTrace', () => {
     expect(total('system')).toBeCloseTo(22);
   });
 
-  it('shows the page at even intervals', async () => {
+  it('keeps every screenshot that shows a change', async () => {
     const { screenshots } = await analyzeTrace(pageLoad());
-    expect(screenshots).toHaveLength(9);
-    expect(screenshots[0].src).toMatch(/^data:image\/jpe?g;base64,Zmlyc3Q=$/);
+    expect(screenshots.map(({ at, src }) => [Math.round(at), src.split(',')[1]])).toEqual([
+      [50, 'Zmlyc3Q='],
+      [200, 'c2Vjb25k'],
+    ]);
   });
 
   it('counts time from the start of the recording when nothing is loaded', async () => {
