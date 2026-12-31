@@ -56,11 +56,6 @@ export const RejectedRun: Story = {
   },
 };
 
-/** A finished audit, read-only, with Fork as its action. */
-export const ReadOnly: Story = {
-  args: { initialAudit: READY_AUDIT, modifying: false, primaryAction: 'fork', collapseSteps: true },
-};
-
 const TRACE_AUDIT: AuditDetails = {
   title: 'Checkout journey',
   device: 'mobile',
@@ -77,6 +72,19 @@ const TRACE_AUDIT: AuditDetails = {
 /** A trace records everything between its start and its stop. */
 export const Trace: Story = {
   args: { initialAudit: TRACE_AUDIT, modifying: true, collapseSteps: true },
+};
+
+/** The journey above a result: one line with Fork, so the result comes first. */
+export const ReadOnly: Story = {
+  args: { initialAudit: TRACE_AUDIT, modifying: false, primaryAction: 'fork', collapseSteps: true },
+};
+
+/** Selecting the line shows the steps and the settings. */
+export const ReadOnlyOpened: Story = {
+  ...ReadOnly,
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLButtonElement>('[data-testid="journey-toggle"]')?.click();
+  },
 };
 
 /** Any network and CPU speed can be entered. */

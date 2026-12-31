@@ -42,6 +42,12 @@ describe('AuditBuilderComponent', () => {
     return fixture;
   };
 
+  const openJourney = async () => {
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLButtonElement>('[data-testid="journey-toggle"]')?.click();
+    await fixture.whenStable();
+  };
+
   afterEach(() => {
     TestBed.resetTestingModule();
   });
@@ -120,9 +126,33 @@ describe('AuditBuilderComponent', () => {
     expect(host.querySelector('ui-empty-state')).toBeNull();
   });
 
+  it('folds a journey that cannot be changed into one line', async () => {
+    const builderFixture = await renderBuilder({ modifying: false, primaryAction: 'none' });
+    const host: HTMLElement = builderFixture.nativeElement;
+    const facts = () => Array.from(host.querySelectorAll('.journey__fact'), (fact) => fact.lastChild?.textContent);
+    expect(facts()).toEqual(['3 steps', 'Mobile']);
+    expect(host.querySelector('ui-audit-builder-step')).toBeNull();
+    expect(host.querySelector('.submit-btn')).toBeNull();
+
+    builderFixture.componentRef.setInput('initialAudit', {
+      ...DEFAULT_AUDIT_DETAILS,
+      device: 'desktop',
+      throttling: { latencyMs: 562.5, downloadKbps: 1475, uploadKbps: 675, cpuSlowdown: 4 },
+    });
+    await builderFixture.whenStable();
+    expect(facts()).toEqual(['3 steps', 'Desktop', 'Slow 4G, 4× slower CPU']);
+
+    await openJourney();
+    expect(host.querySelectorAll('ui-audit-builder-step')).toHaveLength(3);
+    expect(host.querySelector<HTMLInputElement>('input[name="audit title"]')?.disabled).toBe(true);
+    await openJourney();
+    expect(host.querySelector('ui-audit-builder-step')).toBeNull();
+  });
+
   it('hides step menus in read-only mode', async () => {
     const builderFixture = await renderBuilder({ modifying: false, primaryAction: 'fork' });
     const host: HTMLElement = builderFixture.nativeElement;
+    await openJourney();
     expect(host.querySelector('[aria-label^="Actions for step"]')).toBeNull();
     expect(host.querySelector('.steps__add')).toBeNull();
     expect(host.querySelectorAll('.step-number')).toHaveLength(3);

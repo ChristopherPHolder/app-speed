@@ -10,7 +10,6 @@ import {
   OnInit,
   output,
   signal,
-  viewChild,
   viewChildren,
   inject,
   effect,
@@ -38,6 +37,7 @@ import { EmptyStateActionsDirective, EmptyStateComponent } from '@app-speed/ui/e
 import { MessageComponent } from '@app-speed/ui/message';
 import { measurementProblem } from '@app-speed/audit/user-flow/domain';
 import { ThrottlingFieldsComponent } from './throttling-fields.component';
+import { findPreset } from './throttling-presets';
 
 @Component({
   selector: 'ui-audit-builder',
@@ -49,89 +49,116 @@ import { ThrottlingFieldsComponent } from './throttling-fields.component';
         [class.audit-card--readonly]="!modifying()"
         data-testid="audit-builder-card"
       >
-        <mat-card-content>
-          <div class="fields">
-            <mat-form-field appearance="outline" class="fields__title">
-              <mat-label>Audit title</mat-label>
-              <input
-                matInput
-                placeholder="Checkout journey"
-                [formControl]="formGroup.controls.title"
-                name="audit title"
-              />
-              @if (formGroup.controls.title.hasError('required')) {
-                <mat-error>Enter a title.</mat-error>
+        @if (!modifying()) {
+          <div class="journey">
+            <button
+              type="button"
+              class="journey__toggle ui-focus-ring"
+              data-testid="journey-toggle"
+              [attr.aria-expanded]="opened()"
+              (click)="opened.set(!opened())"
+            >
+              <span class="ui-visually-hidden">Steps and settings:</span>
+              @for (fact of facts(); track fact.icon) {
+                <span class="journey__fact"
+                  ><mat-icon aria-hidden="true">{{ fact.icon }}</mat-icon
+                  >{{ fact.label }}</span
+                >
               }
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Device type</mat-label>
-              <mat-select [formControl]="formGroup.controls.device">
-                @for (device of DEVICE_TYPES; track device) {
-                  <mat-option [value]="device">{{ device | toTitleCase }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Timeout (ms)</mat-label>
-              <input
-                matInput
-                type="number"
-                min="1"
-                max="99999"
-                placeholder="30000"
-                [formControl]="formGroup.controls.timeout"
-              />
-              @if (formGroup.controls.timeout.invalid) {
-                <mat-error>Enter 1 to 99999.</mat-error>
-              }
-            </mat-form-field>
-            <ui-throttling-fields [control]="formGroup.controls.throttling" [readonly]="!modifying()" />
-          </div>
-          <mat-accordion class="flow-steps" [multi]="true">
-            @for (step of formGroup.controls.steps.controls; track step) {
-              <ui-audit-builder-step
-                [stepControl]="step"
-                [expanded]="stepExpanded()"
-                [stepNumber]="$index + 1"
-                [showErrors]="attempted()"
-              >
-                @if (formGroup.enabled) {
-                  <button
-                    type="button"
-                    matIconButton
-                    [attr.aria-label]="'Actions for step ' + ($index + 1)"
-                    [matMenuTriggerFor]="menu"
-                  >
-                    <mat-icon>more_vert</mat-icon>
-                  </button>
-                  <mat-menu #menu="matMenu" xPosition="before">
-                    <button type="button" mat-menu-item (click)="formGroup.addStepAt($index)">Add step before</button>
-                    <button type="button" mat-menu-item (click)="formGroup.addStepAt($index + 1)">
-                      Add step after
-                    </button>
-                    <mat-divider />
-                    <button type="button" mat-menu-item (click)="formGroup.removeStepAt($index)">Remove step</button>
-                  </mat-menu>
-                }
-              </ui-audit-builder-step>
-            }
-          </mat-accordion>
-          @if (formGroup.enabled) {
-            @if (formGroup.controls.steps.length === 0) {
-              <ui-empty-state icon="playlist_add" heading="No steps yet">
-                <button uiEmptyStateActions class="steps__add" matButton="tonal" type="button" (click)="addStep()">
-                  <mat-icon aria-hidden="true">add</mat-icon>Add step
-                </button>
-              </ui-empty-state>
-            } @else {
-              <button class="steps__add steps__add--after" matButton="tonal" type="button" (click)="addStep()">
-                <mat-icon aria-hidden="true">add</mat-icon>Add step
+              <mat-icon class="journey__chevron" aria-hidden="true">expand_more</mat-icon>
+            </button>
+            @if (primaryAction() === 'fork') {
+              <button class="submit-btn" matButton="filled" type="button" (click)="forked.emit()">
+                <mat-icon aria-hidden="true">call_split</mat-icon>Fork
               </button>
             }
-          }
-        </mat-card-content>
+          </div>
+        }
+        @if (modifying() || opened()) {
+          <mat-card-content>
+            <div class="fields">
+              <mat-form-field appearance="outline" class="fields__title">
+                <mat-label>Audit title</mat-label>
+                <input
+                  matInput
+                  placeholder="Checkout journey"
+                  [formControl]="formGroup.controls.title"
+                  name="audit title"
+                />
+                @if (formGroup.controls.title.hasError('required')) {
+                  <mat-error>Enter a title.</mat-error>
+                }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Device type</mat-label>
+                <mat-select [formControl]="formGroup.controls.device">
+                  @for (device of DEVICE_TYPES; track device) {
+                    <mat-option [value]="device">{{ device | toTitleCase }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Timeout (ms)</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  min="1"
+                  max="99999"
+                  placeholder="30000"
+                  [formControl]="formGroup.controls.timeout"
+                />
+                @if (formGroup.controls.timeout.invalid) {
+                  <mat-error>Enter 1 to 99999.</mat-error>
+                }
+              </mat-form-field>
+              <ui-throttling-fields [control]="formGroup.controls.throttling" [readonly]="!modifying()" />
+            </div>
+            <mat-accordion class="flow-steps" [multi]="true">
+              @for (step of formGroup.controls.steps.controls; track step) {
+                <ui-audit-builder-step
+                  [stepControl]="step"
+                  [expanded]="stepExpanded()"
+                  [stepNumber]="$index + 1"
+                  [showErrors]="attempted()"
+                >
+                  @if (formGroup.enabled) {
+                    <button
+                      type="button"
+                      matIconButton
+                      [attr.aria-label]="'Actions for step ' + ($index + 1)"
+                      [matMenuTriggerFor]="menu"
+                    >
+                      <mat-icon>more_vert</mat-icon>
+                    </button>
+                    <mat-menu #menu="matMenu" xPosition="before">
+                      <button type="button" mat-menu-item (click)="formGroup.addStepAt($index)">Add step before</button>
+                      <button type="button" mat-menu-item (click)="formGroup.addStepAt($index + 1)">
+                        Add step after
+                      </button>
+                      <mat-divider />
+                      <button type="button" mat-menu-item (click)="formGroup.removeStepAt($index)">Remove step</button>
+                    </mat-menu>
+                  }
+                </ui-audit-builder-step>
+              }
+            </mat-accordion>
+            @if (formGroup.enabled) {
+              @if (formGroup.controls.steps.length === 0) {
+                <ui-empty-state icon="playlist_add" heading="No steps yet">
+                  <button uiEmptyStateActions class="steps__add" matButton="tonal" type="button" (click)="addStep()">
+                    <mat-icon aria-hidden="true">add</mat-icon>Add step
+                  </button>
+                </ui-empty-state>
+              } @else {
+                <button class="steps__add steps__add--after" matButton="tonal" type="button" (click)="addStep()">
+                  <mat-icon aria-hidden="true">add</mat-icon>Add step
+                </button>
+              }
+            }
+          </mat-card-content>
+        }
       </mat-card>
-      @if (primaryAction() !== 'none') {
+      @if (primaryAction() === 'analyze') {
         <div class="action-bar" role="region" aria-label="Audit actions">
           @if (errorMessage(); as message) {
             <ui-message class="action-bar__error" data-testid="audit-inline-error" tone="error">{{
@@ -152,17 +179,11 @@ import { ThrottlingFieldsComponent } from './throttling-fields.component';
                 }
               </p>
             </div>
-            @if (primaryAction() === 'analyze') {
-              <!-- The button stays enabled: selecting it with something missing shows what and where. -->
-              <button class="submit-btn" matButton="filled" [disabled]="submittingRequest()" type="submit">
-                <mat-icon aria-hidden="true">play_arrow</mat-icon>
-                {{ submittingRequest() ? 'Starting audit…' : 'Run audit' }}
-              </button>
-            } @else {
-              <button class="submit-btn" matButton="filled" type="button" (click)="forked.emit()">
-                <mat-icon aria-hidden="true">call_split</mat-icon>Fork
-              </button>
-            }
+            <!-- The button stays enabled: selecting it with something missing shows what and where. -->
+            <button class="submit-btn" matButton="filled" [disabled]="submittingRequest()" type="submit">
+              <mat-icon aria-hidden="true">play_arrow</mat-icon>
+              {{ submittingRequest() ? 'Starting audit…' : 'Run audit' }}
+            </button>
           </div>
         </div>
       }
@@ -181,6 +202,60 @@ import { ThrottlingFieldsComponent } from './throttling-fields.component';
     }
     .audit-card--readonly {
       background: var(--mat-sys-surface-container-low);
+    }
+    .journey {
+      display: flex;
+      align-items: center;
+      gap: var(--ui-space-2);
+      padding: var(--ui-space-2) var(--ui-space-4) var(--ui-space-2) var(--ui-space-2);
+    }
+    .journey__toggle {
+      display: flex;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      align-items: center;
+      min-width: 0;
+      min-height: var(--ui-space-12);
+      padding: var(--ui-space-1) var(--ui-space-2);
+      border: 0;
+      border-radius: var(--mat-sys-corner-small);
+      background: none;
+      color: var(--mat-sys-on-surface);
+      font: var(--mat-sys-title-small);
+      text-align: start;
+      cursor: pointer;
+      gap: var(--ui-space-1) var(--ui-space-4);
+    }
+    .journey__toggle:hover {
+      background: color-mix(
+        in srgb,
+        var(--mat-sys-on-surface) calc(var(--mat-sys-hover-state-layer-opacity) * 100%),
+        transparent
+      );
+    }
+    .journey__fact {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--ui-space-1);
+    }
+    .journey__fact mat-icon {
+      flex: none;
+      width: var(--ui-space-5);
+      height: var(--ui-space-5);
+      color: var(--mat-sys-on-surface-variant);
+      font-size: var(--ui-space-5);
+    }
+    .journey__chevron {
+      margin-inline-start: auto;
+      transition: transform var(--ui-motion-duration-short4) var(--ui-motion-easing-standard);
+    }
+    .journey__toggle[aria-expanded='true'] .journey__chevron {
+      transform: rotate(180deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .journey__chevron {
+        transition: none;
+      }
     }
     .fields {
       display: grid;
@@ -301,6 +376,16 @@ export class AuditBuilderComponent implements OnInit {
   public readonly errorMessage = input<string | null>(null);
   public readonly collapseSteps = input(false);
   protected readonly stepExpanded = computed(() => !this.collapseSteps());
+  /** A journey that can't be changed is folded into one line until it is opened. */
+  protected readonly opened = signal(false);
+  protected readonly facts = computed(() => {
+    const { steps, device, throttling } = this.initialAudit();
+    return [
+      { icon: 'route', label: `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` },
+      device === 'mobile' ? { icon: 'smartphone', label: 'Mobile' } : { icon: 'computer', label: 'Desktop' },
+      ...(throttling ? [{ icon: 'speed', label: findPreset(throttling)?.label ?? 'Custom throttling' }] : []),
+    ];
+  });
   /** Set once a run was tried with something missing; from then on steps and the bar show what blocks it. */
   protected readonly attempted = signal(false);
   private readonly stepComponents = viewChildren(AuditStepComponent);
@@ -323,7 +408,6 @@ export class AuditBuilderComponent implements OnInit {
       .subscribe();
   }
   public formGroup!: AuditFormGroup;
-  public accordion = viewChild.required(MatAccordion);
 
   protected auditValue(): AuditDetails {
     return this.formGroup.toAudit();
