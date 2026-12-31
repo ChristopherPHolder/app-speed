@@ -1,4 +1,4 @@
-import { measurementTypes } from './measurement';
+import { measurementTypes, withoutFiles } from './measurement';
 
 describe('measurementTypes', () => {
   it('derives one type from any number of Lighthouse steps', () => {
@@ -14,5 +14,12 @@ describe('measurementTypes', () => {
 
   it('ignores steps that do not measure anything', () => {
     expect(measurementTypes([{ type: 'navigate', url: 'https://example.com' }])).toEqual([]);
+  });
+});
+
+it('leaves the report out of a Lighthouse result', () => {
+  expect(withoutFiles({ type: 'lighthouse', flowResult: { steps: [] }, reportHtml: '<h1>Report</h1>' })).toEqual({
+    type: 'lighthouse',
+    flowResult: { steps: [] },
   });
 });

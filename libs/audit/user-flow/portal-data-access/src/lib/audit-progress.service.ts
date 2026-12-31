@@ -5,8 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, filter, fromEvent, map, Subject, takeUntil, timer, exhaustMap, takeWhile } from 'rxjs';
 
 type AuditResultResponse =
-  | { status: 'SUCCESS'; result: unknown }
-  | { status: 'FAILURE'; error: { name: string; message: string; stack: string } };
+  { status: 'SUCCESS' } | { status: 'FAILURE'; error: { name: string; message: string; stack: string } };
 
 type AuditStage = 'scheduling' | 'scheduled' | 'running' | 'done' | 'failed';
 

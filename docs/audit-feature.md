@@ -11,6 +11,16 @@ This document is the main design doc for the feature.
 
 This document defines the architecture for scheduling user flow audits, executing them on separate runner processes, and streaming progress back to the client. It targets a local-first developer experience while supporting production runners hosted on EC2 that can be started and stopped on demand. The API is the control plane, and runners pull work from the API over HTTP.
 
+## Terms
+
+An audit is a **journey** with **measurements** (see [ADR-0010](adr/ADR-0010-audit-measurements.md)):
+
+- The journey is the ordered list of steps, such as navigate, click or wait.
+- Measurement steps mark what is recorded along the journey. `lighthouse` is the only measurement type so far.
+- A successful run has an ordered list of **typed results**. All Lighthouse steps in an audit form one `lighthouse`
+  result. The `type` of a result selects how it is stored and which viewer shows it.
+- The measurement types of an audit are derived from its steps when it is scheduled and stored with its template.
+
 ## Goals
 
 - Allow a user to submit an audit and receive a unique audit/run id.
@@ -68,7 +78,7 @@ Pull-based runner orchestration with a dedicated `RunnerManager`.
 
 These records are implemented across `libs/audit/core/persistence` and `libs/audit/user-flow/persistence`.
 
-- `AuditTemplate` stores shared template identity and feature kind; user-flow definitions live in a one-to-one subtype.
+- `AuditTemplate` stores shared template identity, feature kind and measurement types; user-flow definitions live in a one-to-one subtype.
 - `AuditRun` tracks status and timestamps.
 - `AuditResult` stores terminal status and generic error data.
 - `UserFlowAuditResult` references its shared result one-to-one and stores Lighthouse result/report record keys.
@@ -92,8 +102,10 @@ All client communication is HTTP, with SSE for progress. This keeps the browser 
 ### Status + Result
 
 - `GET /api/audits/user-flow/:id` returns `{ status }`.
-- `GET /api/audits/user-flow/:id/result` returns `{ status, result }` on success.
-- `GET /api/audits/user-flow/:id/result` returns `{ status, error }` on failure.
+- `GET /api/audits/user-flow/:id/result` returns `{ status, results }` on success. Each result has a `type`, for example
+  `{ type: "lighthouse", flowResult }`.
+- `GET /api/audits/user-flow/:id/result` returns `{ status, error }` on failure. `error.partialResults` lists the results
+  that were completed before the failure.
 - `GET /api/audits/user-flow/:id/report` returns the Lighthouse HTML report.
 
 ### Progress Stream (SSE)

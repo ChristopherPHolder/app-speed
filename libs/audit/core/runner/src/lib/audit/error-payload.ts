@@ -10,7 +10,7 @@ export const toErrorPayload = (cause: Cause.Cause<unknown>) => {
         message: error.message,
         stack: error.stack ?? '',
         ...('diagnostics' in error ? { diagnostics: error.diagnostics } : {}),
-        ...('partialResult' in error ? { partialResult: error.partialResult } : {}),
+        ...('partialResults' in error ? { partialResults: error.partialResults } : {}),
       };
     }
     if (typeof error === 'string') {
@@ -23,7 +23,7 @@ export const toErrorPayload = (cause: Cause.Cause<unknown>) => {
         message: typeof record['message'] === 'string' ? record['message'] : Cause.pretty(cause),
         stack: typeof record['stack'] === 'string' ? record['stack'] : '',
         ...(record['diagnostics'] ? { diagnostics: record['diagnostics'] } : {}),
-        ...(record['partialResult'] ? { partialResult: record['partialResult'] } : {}),
+        ...(record['partialResults'] ? { partialResults: record['partialResults'] } : {}),
       };
     }
   }

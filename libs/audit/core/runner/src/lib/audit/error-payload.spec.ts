@@ -8,7 +8,7 @@ describe('failed run serialization', () => {
       name: 'ReplayExecutionError',
       message: 'Replay step timed out.',
       diagnostics: { stepIndex: 2, lastSuccessfulStepIndex: 1 },
-      partialResult: { steps: [{ name: 'Home', lhr: { categories: { performance: { score: 0.9 } } } }] },
+      partialResults: [{ type: 'lighthouse', flowResult: { steps: [{ name: 'Home' }] } }],
       cause: { cookie: 'secret' },
     };
     expect(toErrorPayload(Cause.fail(error))).toEqual({
@@ -16,7 +16,7 @@ describe('failed run serialization', () => {
       message: error.message,
       stack: '',
       diagnostics: error.diagnostics,
-      partialResult: error.partialResult,
+      partialResults: error.partialResults,
     });
   });
 });

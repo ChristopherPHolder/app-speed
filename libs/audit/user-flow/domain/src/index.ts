@@ -27,6 +27,7 @@ export {
   MeasurementResultSchema,
   MeasurementTypeSchema,
   measurementTypes,
+  withoutFiles,
 } from './lib/runtime/measurement';
 export type {
   CompletedMeasurement,

@@ -9,9 +9,11 @@ import { auditRequestProject, scopedHistoryHandler, RunnerLifecycle } from '@app
 import { AuditRepo, type AuditRunId } from '@app-speed/audit/core/persistence';
 import { UserFlowApi } from '@app-speed/audit/user-flow/api-contract';
 import {
+  getPartialResults,
   UserFlowFailureSchema,
   USER_FLOW_AUDIT_KIND,
   USER_FLOW_AUDIT_KIND_LITERAL,
+  withoutFiles,
 } from '@app-speed/audit/user-flow/domain';
 import { UserFlowAuditRepo, UserFlowAuditScheduler } from '@app-speed/audit/user-flow/persistence';
 
@@ -34,13 +36,17 @@ const encodeSse = (event: AuditSseEvent) =>
 const normalizeError = (error: unknown) => {
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
+    const failure = Schema.decodeUnknownSync(UserFlowFailureSchema)({
+      ...record,
+      name: typeof record['name'] === 'string' ? record['name'] : 'Error',
+      message: typeof record['message'] === 'string' ? record['message'] : 'Unknown error',
+    });
     return {
       stack: typeof record['stack'] === 'string' ? record['stack'] : '',
-      ...Schema.decodeUnknownSync(UserFlowFailureSchema)({
-        ...record,
-        name: typeof record['name'] === 'string' ? record['name'] : 'Error',
-        message: typeof record['message'] === 'string' ? record['message'] : 'Unknown error',
-      }),
+      name: failure.name,
+      message: failure.message,
+      ...(failure.diagnostics ? { diagnostics: failure.diagnostics } : {}),
+      partialResults: getPartialResults(failure),
     };
   }
   return { name: 'Error', message: typeof error === 'string' ? error : 'Unknown error', stack: '' };
@@ -158,8 +164,8 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
             const result = yield* userFlowRepo.getResultByRunId(request.params.id);
             if (result === null) return yield* new HttpApiError.NotFound();
             if (result.status === 'FAILURE') return { status: 'FAILURE', error: normalizeError(result.error) } as const;
-            const lighthouse = result.results.find(({ type }) => type === 'lighthouse');
-            return { status: 'SUCCESS', result: lighthouse?.flowResult } as const;
+            const [first, ...rest] = result.results;
+            return { status: 'SUCCESS', results: [withoutFiles(first), ...rest.map(withoutFiles)] } as const;
           }).pipe(
             Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
             Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),

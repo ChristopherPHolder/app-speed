@@ -3,16 +3,16 @@ import { generateReport, startFlow } from 'lighthouse';
 
 import { RunnerContext, runPuppeteerReplay } from '@app-speed/audit/core/runner';
 import {
+  type CompletedMeasurements,
   type PuppeteerReplayUserflowRunnerSchema,
   type UserFlowAuditDefinition,
-  type UserFlowResult,
 } from '@app-speed/audit/user-flow/domain';
 
 import { AuditConfig } from './audit-config';
 import { UserFlowRunnerExtension } from './runner-extension';
 import { ExperimentalUserFlow, navigationPlan } from '../soft-navigation/flow';
 
-export type UserFlowExecutionResult = { flowResult: UserFlowResult; reportHtml: string };
+export type UserFlowExecutionResult = { readonly results: CompletedMeasurements };
 
 type UserFlowSession = {
   readonly replay: (
@@ -51,7 +51,7 @@ export class UserFlowDriver extends Context.Service<
             experiment ? experiment.createFlowResult() : flow.createFlowResult(),
           );
           const reportHtml = yield* Effect.sync(() => generateReport(flowResult, 'html'));
-          return { flowResult, reportHtml };
+          return { results: [{ type: 'lighthouse', flowResult, reportHtml }] } satisfies UserFlowExecutionResult;
         }),
         dispose: Effect.sync(() => flow.dispose()),
       };
