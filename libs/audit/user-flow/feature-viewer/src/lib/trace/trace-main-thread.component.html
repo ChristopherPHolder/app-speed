@@ -1,0 +1,107 @@
+<div class="header">
+  <h3>Main thread</h3>
+  <button matIconButton type="button" matTooltip="Zoom in" aria-label="Zoom in" (click)="zoom(0.5)">
+    <mat-icon>zoom_in</mat-icon>
+  </button>
+  <button
+    matIconButton
+    type="button"
+    matTooltip="Zoom out"
+    aria-label="Zoom out"
+    [disabled]="isWhole()"
+    (click)="zoom(2)"
+  >
+    <mat-icon>zoom_out</mat-icon>
+  </button>
+  <button
+    matIconButton
+    type="button"
+    matTooltip="Show everything"
+    aria-label="Show everything"
+    [disabled]="isWhole()"
+    (click)="showAll()"
+  >
+    <mat-icon>fit_screen</mat-icon>
+  </button>
+</div>
+
+<div
+  class="overview"
+  data-testid="trace-overview"
+  (pointerdown)="startSelection($event)"
+  (pointermove)="select($event)"
+  (pointerup)="endSelection($event)"
+>
+  <viewer-trace-activity [activity]="report().activity" />
+  <div class="window" [style.left.%]="window().left" [style.width.%]="window().width"></div>
+</div>
+<div class="axis" aria-hidden="true">
+  @for (tick of overviewTicks(); track tick.label) {
+    <span [style.left.%]="tick.left">{{ tick.label }}</span>
+  }
+</div>
+
+<div class="axis chart-axis" aria-hidden="true">
+  @for (tick of ticks(); track tick.label) {
+    <span [style.left.%]="tick.left">{{ tick.label }}</span>
+  }
+</div>
+<div #scroller class="scroller" [style.height.px]="chartHeight()" (scroll)="scrollTop.set(scroller.scrollTop)">
+  <div [style.height.px]="contentHeight()">
+    <canvas
+      #chart
+      tabindex="0"
+      role="application"
+      aria-label="Flame chart. Left and right move, up and down select, plus and minus zoom."
+      aria-describedby="trace-frame-details"
+      [style.height.px]="chartHeight()"
+      (pointerdown)="startDrag($event)"
+      (pointermove)="drag($event)"
+      (pointerup)="endDrag($event)"
+      (pointerleave)="cancelDrag()"
+      (dblclick)="zoomToFrame($event)"
+      (wheel)="wheel($event)"
+      (keydown)="key($event)"
+    ></canvas>
+  </div>
+</div>
+
+<div id="trace-frame-details" class="details">
+  @if (details(); as frame) {
+    <strong>{{ frame.name }}</strong>
+    <span>{{ frame.type }}</span>
+    <span
+      >Total <b>{{ frame.total }}</b></span
+    >
+    <span
+      >Self <b>{{ frame.self }}</b></span
+    >
+    <span
+      >Start <b>{{ frame.start }}</b></span
+    >
+    @if (frame.source; as source) {
+      <span class="source" [title]="source">{{ source }}</span>
+    }
+  }
+</div>
+
+<ul class="legend">
+  @for (entry of legend; track entry.label) {
+    <li><i [style.background]="entry.color"></i>{{ entry.label }}</li>
+  }
+</ul>
+
+@if (tasks().length > 0) {
+  <h4>Longest tasks</h4>
+  @for (item of tasks(); track item.task) {
+    <button type="button" class="task" [attr.aria-pressed]="selectedTask() === item.task" (click)="showTask(item.task)">
+      <span class="name" [title]="item.task.url ?? item.name">{{ item.name }}</span>
+      <b>{{ item.duration }}</b>
+      <span class="track"><i [style.width.%]="item.width" [style.background]="item.color"></i></span>
+      <span class="start">at {{ item.start }}</span>
+      @if (item.host; as host) {
+        <span class="host">{{ host }}</span>
+      }
+    </button>
+  }
+}

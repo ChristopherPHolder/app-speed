@@ -10,6 +10,7 @@
     "./.storybook/preview.ts",
     "../../libs/**/*.stories.ts",
     "../../libs/**/*.stories.tsx",
+    "../../libs/**/*.worker.ts",
     "../../apps/**/*.stories.ts",
     "../../apps/**/*.stories.tsx"
   ],

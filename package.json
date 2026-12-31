@@ -38,6 +38,7 @@
     "@opentelemetry/sdk-trace-base": "^2.11.0",
     "@opentelemetry/sdk-trace-node": "^2.11.0",
     "@opentelemetry/semantic-conventions": "^1.43.0",
+    "@paulirish/trace_engine": "0.0.67",
     "@puppeteer/replay": "^4.0.2",
     "@push-based/lighthouse-soft-navigation": "0.0.1",
     "@rx-angular/cdk": "21.1.1",

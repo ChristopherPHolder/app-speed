@@ -137,3 +137,21 @@ export const ScoreAccents: Story = {
     },
   }),
 };
+
+/** Data colours for resource types and main-thread work. */
+export const ResourceAccents: Story = {
+  render: () => ({
+    template: `
+      <div style="display: flex; flex-wrap: wrap; gap: var(--ui-space-6); padding: var(--ui-space-6);">
+        @for (name of names; track name) {
+          <code
+            style="padding: var(--ui-space-2) var(--ui-space-3); color: var(--ui-on-resource);"
+            [style.background]="'var(--ui-resource-' + name + ')'"
+            >--ui-resource-{{ name }}</code
+          >
+        }
+      </div>
+    `,
+    props: { names: ['html', 'script', 'style', 'image', 'font', 'other'] },
+  }),
+};

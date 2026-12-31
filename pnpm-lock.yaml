@@ -118,6 +118,9 @@ importers:
       '@opentelemetry/semantic-conventions':
         specifier: ^1.43.0
         version: 1.43.0
+      '@paulirish/trace_engine':
+        specifier: 0.0.67
+        version: 0.0.67
       '@puppeteer/replay':
         specifier: ^4.0.2
         version: 4.0.2(lighthouse@13.6.0(ajv@8.20.0)(rollup@4.60.4)(webpack@5.110.3)(yauzl@3.4.0))(puppeteer@25.10.0(yauzl@3.4.0))

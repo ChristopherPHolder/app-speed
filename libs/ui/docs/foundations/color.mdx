@@ -67,6 +67,23 @@ Score rings use `--ui-score-good`, `--ui-score-average` and `--ui-score-poor` fo
 These roles are for graphics, not text. Pair them with readable score numbers using `--ui-success`,
 `--ui-warning` and `--mat-sys-error`. Keep the number and category label visible so colour is not the only cue.
 
+## Resource graphics
+
+<Canvas of={ColorStories.ResourceAccents} />
+
+Waterfalls and flame charts colour what a page loads and runs with `--ui-resource-*`. These are the colours of the
+Chrome DevTools Performance panel, which people already know how to read. They are for graphics, not text, and some of
+them are faint on a light surface, so always show a legend and label the bars. Text on a bar uses `--ui-on-resource`.
+
+| Role                   | Resource      | Main-thread work   |
+| ---------------------- | ------------- | ------------------ |
+| `--ui-resource-html`   | HTML          | Loading            |
+| `--ui-resource-script` | Scripts       | Scripting          |
+| `--ui-resource-style`  | CSS           | Rendering          |
+| `--ui-resource-image`  | Images        | Painting           |
+| `--ui-resource-font`   | Fonts         |                    |
+| `--ui-resource-other`  | Anything else | Other browser work |
+
 ## Pairing rules
 
 - A fill is only ever used with its own `on-` colour: `primary` with `on-primary`, `primary-container` with

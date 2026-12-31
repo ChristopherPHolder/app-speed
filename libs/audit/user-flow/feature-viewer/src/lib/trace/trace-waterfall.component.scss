@@ -1,0 +1,274 @@
+:host {
+  --name-width: 112px;
+  --bar-color: var(--ui-resource-script);
+  display: block;
+}
+
+@media (width >= 600px) {
+  :host {
+    --name-width: 200px;
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2) var(--ui-space-4);
+  margin-bottom: var(--ui-space-3);
+}
+
+h3 {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.option i {
+  width: var(--ui-space-3);
+  height: var(--ui-space-3);
+  border-radius: var(--mat-sys-corner-extra-small);
+}
+
+.chart {
+  position: relative;
+  padding-top: calc(var(--ui-space-5) * var(--marker-rows));
+}
+
+.plot {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--name-width) 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.marker,
+.pointer {
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: 1px dashed var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-small);
+}
+
+.marker b,
+.pointer b {
+  position: absolute;
+  top: calc(var(--ui-space-5) * var(--marker-row, 0));
+  padding: 0 var(--ui-space-1);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: var(--mat-sys-surface-container-high);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.marker.before b,
+.pointer.before b {
+  inset-inline-end: 0;
+}
+
+.pointer {
+  border-inline-start: 1px solid var(--mat-sys-primary);
+}
+
+.pointer b {
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+}
+
+.lane,
+.row {
+  display: grid;
+  grid-template-columns: var(--name-width) minmax(0, 1fr);
+  align-items: center;
+}
+
+.lane {
+  margin-bottom: var(--ui-space-1);
+}
+
+.lane > span {
+  padding-inline-end: var(--ui-space-2);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.screenshots {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+}
+
+.screenshots img {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+@media (width < 600px) {
+  .screenshots img:not(:nth-child(3n)) {
+    display: none;
+  }
+}
+
+.axis {
+  position: relative;
+  height: var(--ui-space-5);
+  overflow: hidden;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-small);
+  line-height: var(--ui-space-5);
+}
+
+.axis span {
+  position: absolute;
+  padding-inline-start: var(--ui-space-1);
+  border-inline-start: 1px solid var(--mat-sys-outline-variant);
+  white-space: nowrap;
+}
+
+.row {
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: none;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.row:nth-of-type(even) {
+  background: color-mix(in srgb, var(--mat-sys-on-surface) 4%, transparent);
+}
+
+.row:hover,
+.row[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--mat-sys-primary) 12%, transparent);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  padding-inline: var(--ui-space-1) var(--ui-space-2);
+}
+
+.number {
+  display: none;
+  min-width: var(--ui-space-5);
+  color: var(--mat-sys-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (width >= 600px) {
+  .number {
+    display: block;
+  }
+}
+
+.file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+mat-icon {
+  flex: none;
+  width: var(--ui-space-4);
+  height: var(--ui-space-4);
+  font-size: var(--ui-space-4);
+}
+
+.failed {
+  color: var(--mat-sys-error);
+}
+
+.blocking {
+  color: var(--ui-warning);
+}
+
+.bar {
+  position: relative;
+  align-self: stretch;
+}
+
+.bar i {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.queued {
+  height: 2px;
+  background: var(--mat-sys-outline-variant);
+}
+
+.connecting {
+  height: 6px;
+  background: var(--mat-sys-outline);
+}
+
+.waiting {
+  height: 12px;
+  background: color-mix(in srgb, var(--bar-color) 45%, transparent);
+}
+
+.downloading {
+  min-width: 2px;
+  height: 12px;
+  background: var(--bar-color);
+}
+
+.duration {
+  position: absolute;
+  // Above the lines of the markers.
+  z-index: 2;
+  padding-inline: var(--ui-space-1);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.more {
+  margin-top: var(--ui-space-3);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-4);
+  margin: var(--ui-space-3) 0 0;
+  padding: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.legend i {
+  width: var(--ui-space-4);
+}

@@ -62,6 +62,19 @@
   --ui-on-warning-container: light-dark(#271900, #ffdea8);
 }
 
+// Resource types and the main-thread work they cause, in waterfalls and flame charts. These are the colours of
+// the Chrome DevTools Performance panel, because people know them from there. For graphics, not text.
+@mixin resource-colors() {
+  --ui-resource-html: light-dark(#7cacf8, #4c8df6);
+  --ui-resource-script: #facc15;
+  --ui-resource-style: light-dark(#d190ff, #bf67ff);
+  --ui-resource-image: #37be5f;
+  --ui-resource-font: #009dc1;
+  --ui-resource-other: light-dark(#c7c7c7, #8f8f8f);
+  // Text on any of the above, which are light in both schemes.
+  --ui-on-resource: #1f1f1f;
+}
+
 // Page margins and content widths. The gutter follows the M3 window size classes: 16dp in compact
 // windows and 24dp from medium up (see `_layout.scss` for the breakpoints).
 @mixin layout() {
@@ -82,5 +95,6 @@
   @include spacing;
   @include motion;
   @include status-colors;
+  @include resource-colors;
   @include layout;
 }

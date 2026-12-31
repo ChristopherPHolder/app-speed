@@ -1,0 +1,97 @@
+<div class="header">
+  <h3>Waterfall</h3>
+  <mat-chip-listbox aria-label="Resource type" [value]="type()" (change)="type.set($event.value ?? 'all')">
+    <mat-chip-option value="all">All</mat-chip-option>
+    @for (option of types(); track option.type) {
+      <mat-chip-option [value]="option.type"
+        ><span class="option"><i [style.background]="option.color"></i>{{ option.label }}</span></mat-chip-option
+      >
+    }
+  </mat-chip-listbox>
+</div>
+
+<div
+  class="chart"
+  [style.--marker-rows]="markerRows()"
+  (pointermove)="showTime($event, plot)"
+  (pointerleave)="pointer.set(undefined)"
+>
+  <div #plot class="plot" aria-hidden="true">
+    @for (marker of markers(); track marker.label) {
+      <span class="marker" [class.before]="marker.before" [style.left.%]="marker.left" [style.--marker-row]="marker.row"
+        ><b>{{ marker.label }}</b></span
+      >
+    }
+    @if (pointer(); as pointer) {
+      <span class="pointer" [class.before]="pointer.left > 80" [style.left.%]="pointer.left"
+        ><b>{{ pointer.label }}</b></span
+      >
+    }
+  </div>
+
+  @if (screenshots().length > 0) {
+    <div class="lane">
+      <span>Screen</span>
+      <div class="screenshots">
+        @for (screenshot of screenshots(); track $index) {
+          <img [src]="screenshot.src" [alt]="screenshot.alt" />
+        }
+      </div>
+    </div>
+  }
+  <div class="lane">
+    <span>Main thread</span>
+    <viewer-trace-activity [activity]="report().activity" />
+  </div>
+  <div class="lane">
+    <span>{{ summary() }}</span>
+    <div class="axis" aria-hidden="true">
+      @for (tick of ticks(); track tick.label) {
+        <span [style.left.%]="tick.left">{{ tick.label }}</span>
+      }
+    </div>
+  </div>
+
+  @for (row of rows(); track row.request) {
+    <button
+      type="button"
+      class="row"
+      data-testid="trace-request"
+      [attr.aria-expanded]="opened() === row.request"
+      (click)="toggle(row.request)"
+    >
+      <span class="name">
+        <span class="number">{{ row.number }}</span>
+        <span class="file" [title]="row.request.url">{{ row.name }}</span>
+        @if (row.request.failed) {
+          <mat-icon class="failed" aria-label="Failed" aria-hidden="false">error</mat-icon>
+        } @else if (row.request.renderBlocking) {
+          <mat-icon class="blocking" aria-label="Render-blocking" aria-hidden="false">block</mat-icon>
+        }
+      </span>
+      <span class="bar" [style.--bar-color]="row.color">
+        <i class="queued" [style.left.%]="row.queued.left" [style.width.%]="row.queued.width"></i>
+        <i class="connecting" [style.left.%]="row.connecting.left" [style.width.%]="row.connecting.width"></i>
+        <i class="waiting" [style.left.%]="row.waiting.left" [style.width.%]="row.waiting.width"></i>
+        <i class="downloading" [style.left.%]="row.downloading.left" [style.width.%]="row.downloading.width"></i>
+        <span class="duration" [style.left.%]="row.labelLeft" [style.right.%]="row.labelRight">{{ row.label }}</span>
+      </span>
+    </button>
+    @if (opened() === row.request) {
+      <viewer-trace-request-details [request]="row.request" />
+    }
+  }
+</div>
+
+@if (rows().length < matching().length) {
+  <button matButton="tonal" type="button" class="more" (click)="showAll.set(true)">
+    Show all {{ matching().length }}
+  </button>
+}
+
+<ul class="legend">
+  <li><i class="queued"></i>Queued</li>
+  <li><i class="connecting"></i>Connecting</li>
+  <li><i class="waiting"></i>Waiting</li>
+  <li><i class="downloading"></i>Downloading</li>
+</ul>
