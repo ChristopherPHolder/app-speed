@@ -35,22 +35,16 @@ type State = { file?: Blob; report?: TraceReport; problem?: Problem };
       <mat-icon class="badge" svgIcon="trace-badge" aria-hidden="true" />
       <h2>{{ trace().name }}</h2>
       <ui-status-chip icon="schedule">{{ duration() }}</ui-status-chip>
+      <ui-status-chip icon="description">{{ size() }}</ui-status-chip>
       @if (throttling(); as throttling) {
         <ui-status-chip icon="speed">{{ throttling }}</ui-status-chip>
       }
       @if (trace().incomplete) {
         <ui-status-chip tone="warning" icon="warning">Incomplete</ui-status-chip>
       }
-      <button
-        matButton="outlined"
-        type="button"
-        class="download"
-        [attr.aria-label]="'Download trace, ' + size()"
-        [disabled]="!state().file"
-        (click)="download()"
-      >
+      <button matButton="outlined" type="button" class="download" [disabled]="!state().file" (click)="download()">
         <mat-icon>download</mat-icon>
-        {{ size() }}
+        Download trace
       </button>
     </header>
 
@@ -143,7 +137,8 @@ export class TraceResultComponent {
     link.href = url;
     link.download = `${this.trace().name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}.json.gz`;
     link.click();
-    URL.revokeObjectURL(url);
+    // Safari reads the file only after the click has been handled.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   #load(url: string): Observable<State> {

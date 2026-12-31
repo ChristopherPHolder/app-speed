@@ -119,6 +119,12 @@ describe('full local audit system', () => {
     cy.get('viewer-trace-request-details').should('contain.text', 'Wait');
     cy.get('viewer-trace-main-thread').should('contain.text', 'Longest tasks');
     cy.get('#trace-frame-details').should('contain.text', 'Total');
+    cy.contains('button', 'Download trace').click();
+    cy.readFile(`${Cypress.config('downloadsFolder')}/Page-load.json.gz`, null).then(async (file: Uint8Array) => {
+      const json = new Blob([new Uint8Array(file)]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const { traceEvents } = await new Response(json).json();
+      expect(traceEvents.length).to.be.greaterThan(100);
+    });
     cy.get('ui-audit-summary').should('not.exist');
   });
 });

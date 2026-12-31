@@ -67,16 +67,14 @@ describe('TraceResultComponent', () => {
       fixture.detectChanges();
     };
     const button = (name: string) =>
-      [...element.querySelectorAll('button')].find(
-        ({ textContent, ariaLabel }) => ariaLabel === name || textContent.includes(name),
-      );
+      [...element.querySelectorAll('button')].find(({ textContent }) => textContent.includes(name));
     return { analyze, element, settle, button };
   };
 
   it('downloads, analyses and shows a trace', async () => {
     const { analyze, element, settle, button } = await render();
     expect(element.textContent).toContain('Loading trace');
-    expect(button('Download trace, 3.1 MB')?.disabled).toBe(true);
+    expect(button('Download trace')?.disabled).toBe(true);
 
     const file = new Blob(['trace']);
     http.expectOne(url).flush(file);
@@ -86,7 +84,8 @@ describe('TraceResultComponent', () => {
     expect(element.textContent).toContain('First byte');
     expect(element.textContent).toContain('Waterfall');
     expect(element.textContent).toContain('Main thread');
-    expect(button('Download trace, 3.1 MB')?.disabled).toBe(false);
+    expect(element.textContent).toContain('3.1 MB');
+    expect(button('Download trace')?.disabled).toBe(false);
   });
 
   it('says that it analyses and still offers the download', async () => {
@@ -94,7 +93,7 @@ describe('TraceResultComponent', () => {
     http.expectOne(url).flush(new Blob(['trace']));
     await settle();
     expect(element.textContent).toContain('Analysing trace');
-    expect(button('Download trace, 3.1 MB')?.disabled).toBe(false);
+    expect(button('Download trace')?.disabled).toBe(false);
   });
 
   it('shows the conditions of the recording', async () => {
@@ -139,6 +138,6 @@ describe('TraceResultComponent', () => {
     http.expectOne(url).flush(new Blob(['trace']));
     await settle();
     expect(element.textContent).toContain('Trace too large to show here');
-    expect(button('Download trace, 3.1 MB')?.disabled).toBe(false);
+    expect(button('Download trace')?.disabled).toBe(false);
   });
 });

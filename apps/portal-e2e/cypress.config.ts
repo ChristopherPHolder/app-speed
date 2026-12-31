@@ -8,6 +8,7 @@ const nxPreset = nxE2EPreset(__filename, {
 
 export default defineConfig({
   video: true,
+  downloadsFolder: '../../dist/cypress/apps/portal-e2e/downloads',
   retries: 0,
   e2e: {
     ...nxPreset,
