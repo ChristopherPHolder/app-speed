@@ -37,7 +37,7 @@ import { EmptyStateActionsDirective, EmptyStateComponent } from '@app-speed/ui/e
 import { MessageComponent } from '@app-speed/ui/message';
 import { measurementProblem } from '@app-speed/audit/user-flow/domain';
 import { ThrottlingFieldsComponent } from './throttling-fields.component';
-import { findPreset } from './throttling-presets';
+import { describeDefault, findPreset } from './throttling-presets';
 
 @Component({
   selector: 'ui-audit-builder',
@@ -111,7 +111,11 @@ import { findPreset } from './throttling-presets';
                   <mat-error>Enter 1 to 99999.</mat-error>
                 }
               </mat-form-field>
-              <ui-throttling-fields [control]="formGroup.controls.throttling" [readonly]="!modifying()" />
+              <ui-throttling-fields
+                [control]="formGroup.controls.throttling"
+                [readonly]="!modifying()"
+                [defaultLabel]="defaultThrottling()"
+              />
             </div>
             <mat-accordion class="flow-steps" [multi]="true">
               @for (step of formGroup.controls.steps.controls; track step) {
@@ -325,10 +329,15 @@ import { findPreset } from './throttling-presets';
         padding: var(--ui-space-6);
       }
       .fields {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .fields__title {
         grid-column: 1 / -1;
+      }
+    }
+    @media (width >= 840px) {
+      .fields {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
       }
     }
   `,
@@ -445,6 +454,10 @@ export class AuditBuilderComponent implements OnInit {
 
     this.attempted.set(false);
     this.submitAudit.emit(this.auditValue());
+  }
+
+  protected defaultThrottling(): string | null {
+    return describeDefault(this.formGroup.controls.device.value, this.formGroup.measurementTypes());
   }
 
   /** What blocks the run, in the order it has to be fixed, or null when the audit can run. */

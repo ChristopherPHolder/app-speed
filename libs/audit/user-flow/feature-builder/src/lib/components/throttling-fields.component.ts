@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -17,7 +18,7 @@ import { MatSelect } from '@angular/material/select';
 import type { Throttling } from '@app-speed/audit/core/domain';
 
 import { provideBuilderFormFieldDefaults } from './form-field-defaults';
-import { findPreset, THROTTLING_PRESETS } from './throttling-presets';
+import { findPreset, NO_THROTTLING, THROTTLING_PRESETS } from './throttling-presets';
 
 const DEFAULT = 'default';
 const CUSTOM = 'custom';
@@ -36,15 +37,17 @@ const limit = (minimum: number, maximum?: number) =>
 @Component({
   selector: 'ui-throttling-fields',
   template: `
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" class="choice">
       <mat-label>Throttling</mat-label>
       <mat-select
         data-testid="throttling-select"
-        [value]="choice()"
+        [value]="selected()"
         [disabled]="readonly()"
         (selectionChange)="choose($event.value)"
       >
-        <mat-option [value]="DEFAULT">Default</mat-option>
+        @if (defaultLabel(); as label) {
+          <mat-option [value]="DEFAULT">{{ label }}</mat-option>
+        }
         @for (preset of PRESETS; track preset.id) {
           <mat-option [value]="preset.id">{{ preset.label }}</mat-option>
         }
@@ -87,6 +90,12 @@ const limit = (minimum: number, maximum?: number) =>
       gap: var(--ui-space-4);
     }
     @media (width >= 600px) {
+      /* Its options say more than the other fields of a row. */
+      .choice {
+        grid-column: span 2;
+      }
+    }
+    @media (width >= 840px) {
       .custom {
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }
@@ -99,11 +108,16 @@ const limit = (minimum: number, maximum?: number) =>
 export class ThrottlingFieldsComponent implements OnInit {
   readonly control = input.required<FormControl<Throttling | null>>();
   readonly readonly = input(false);
+  /** What happens without throttling, or null when that is the same as the preset `none`. */
+  readonly defaultLabel = input.required<string | null>();
 
   protected readonly DEFAULT = DEFAULT;
   protected readonly CUSTOM = CUSTOM;
   protected readonly PRESETS = THROTTLING_PRESETS;
   protected readonly choice = signal<string>(DEFAULT);
+  protected readonly selected = computed(() =>
+    this.choice() === DEFAULT && this.defaultLabel() === null ? NO_THROTTLING : this.choice(),
+  );
   protected readonly custom = new FormGroup({
     latencyMs: limit(0),
     downloadKbps: limit(0),

@@ -59,6 +59,22 @@ describe('StepFormGroup', () => {
     });
   });
 
+  it('counts a step with an invalid field as a measurement', () => {
+    const form = new AuditFormGroup({
+      title: 'Checkout audit',
+      device: 'mobile',
+      steps: [
+        { type: 'customStep', step: 'startTrace', name: '' },
+        { type: 'customStep', step: 'stopTrace' },
+      ],
+    });
+    expect(form.valid).toBe(false);
+    expect(form.measurementTypes()).toEqual(['trace']);
+
+    form.disable();
+    expect(form.measurementTypes()).toEqual(['trace']);
+  });
+
   it('derives the unified selector value from custom-step objects', () => {
     const formGroup = new StepFormGroup({
       type: 'customStep',

@@ -74,6 +74,24 @@ export const Trace: Story = {
   args: { initialAudit: TRACE_AUDIT, modifying: true, collapseSteps: true },
 };
 
+/** Traces run at full speed unless throttling is chosen, so there is no default to offer. */
+export const TraceWithoutThrottling: Story = {
+  args: { initialAudit: { ...TRACE_AUDIT, throttling: undefined }, modifying: true, collapseSteps: true },
+};
+
+/** Without throttling, Lighthouse and traces measure under different conditions, which the default says. */
+export const LighthouseAndTrace: Story = {
+  args: {
+    initialAudit: {
+      ...TRACE_AUDIT,
+      throttling: undefined,
+      steps: [...TRACE_AUDIT.steps, { type: 'customStep', step: 'snapshot' }],
+    },
+    modifying: true,
+    collapseSteps: true,
+  },
+};
+
 /** The journey above a result: one line with Fork, so the result comes first. */
 export const ReadOnly: Story = {
   args: { initialAudit: TRACE_AUDIT, modifying: false, primaryAction: 'fork', collapseSteps: true },

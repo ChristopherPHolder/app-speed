@@ -319,6 +319,48 @@ describe('AuditBuilderComponent', () => {
     );
   });
 
+  it('says what the default throttling does for the device and the steps', async () => {
+    const builderFixture = await renderBuilder({ modifying: true, primaryAction: 'analyze' });
+    const host: HTMLElement = builderFixture.nativeElement;
+    // A select updates the text of its closed field after the options have rendered.
+    const settle = async () => {
+      builderFixture.detectChanges();
+      await builderFixture.whenStable();
+      builderFixture.detectChanges();
+    };
+    const click = async (element: HTMLElement | null | undefined) => {
+      if (!element) throw new Error('Missing element to click');
+      element.click();
+      await settle();
+    };
+    const choose = async (select: HTMLElement | null | undefined, label: string) => {
+      await click(select?.querySelector<HTMLElement>('.mat-mdc-select-trigger'));
+      const options = Array.from(document.querySelectorAll<HTMLElement>('.mat-mdc-select-panel mat-option'));
+      await click(options.find((option) => option.textContent?.trim() === label));
+    };
+    const removeStep = async (index: number) => {
+      await click(host.querySelectorAll<HTMLElement>('[aria-label^="Actions for step"]')[index]);
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.mat-mdc-menu-panel [mat-menu-item]'));
+      await click(items.reverse().find((item) => item.textContent?.trim() === 'Remove step'));
+    };
+    const shown = () =>
+      host.querySelector('[data-testid="throttling-select"] .mat-mdc-select-min-line')?.textContent?.trim();
+
+    await settle();
+    expect(shown()).toBe('Lighthouse default (Slow 4G, 4× slower CPU)');
+    await choose(host.querySelector<HTMLElement>('mat-select'), 'Desktop');
+    expect(shown()).toBe('Lighthouse default (10 Mbps)');
+
+    await click(host.querySelector<HTMLElement>('.steps__add'));
+    await choose(host.querySelectorAll('ui-audit-builder-step')[3].querySelector('mat-select'), 'Start trace');
+    expect(shown()).toBe('Default (traces full speed, Lighthouse simulated)');
+
+    await removeStep(2);
+    await removeStep(0);
+    expect(shown()).toBe('No throttling');
+    expect(builderFixture.componentInstance.formGroup.toAudit()).not.toHaveProperty('throttling');
+  });
+
   it('shows why a run was rejected beside the Run audit button', async () => {
     const builderFixture = await renderBuilder({ modifying: true, primaryAction: 'analyze' });
     const host: HTMLElement = builderFixture.nativeElement;
