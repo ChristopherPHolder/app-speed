@@ -27,13 +27,13 @@ membership and project access, exactly like ADR-0006. Audit tools without `proje
 ID never grants access by itself: the stored owner must match the requested scope.
 
 **Tools.** Each domain owns its toolkit next to its api-runtime: workspace management in
-`libs/workspace/api-runtime`, audit history and status in `libs/audit/core/api-runtime`, and user-flow scheduling
-and results in `libs/audit/user-flow/api-runtime`. `libs/platform/mcp` owns the transport, OAuth metadata, token
-middleware, caller identity and client naming. `apps/api` composes them. Every tool declares `title`,
-`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`. Destructive tools also require a `confirm`
-argument matching the target's name or email, which is never revealed in errors. Long audits are scheduled and
-then polled. Results are summarized (scores, metrics, opportunities) and link to the portal report. The full
-Lighthouse JSON is never returned.
+`libs/workspace/api-runtime`, audit history and status in `libs/audit/core/api-runtime`, and user-flow scheduling,
+results and [share links](ADR-0011-audit-share-links.md) in `libs/audit/user-flow/api-runtime`. `libs/platform/mcp`
+owns the transport, OAuth metadata, token middleware, caller identity and client naming. `apps/api` composes them.
+Every tool declares `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`. Destructive
+tools also require a `confirm` argument matching the target's name, title or email, which is never revealed in
+errors. Long audits are scheduled and then polled. Results are summarized (scores, metrics, opportunities) and link
+to the portal report. The full Lighthouse JSON is never returned.
 
 **Attribution.** Audit runs store `source` (`portal` or `mcp`), the OAuth `client_id` and a display name
 (Claude, ChatGPT, Claude Code, …) derived from the client id and MCP `clientInfo`. History shows "via …" for MCP

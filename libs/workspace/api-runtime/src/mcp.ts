@@ -1,6 +1,6 @@
 import { Effect, Layer, Predicate, Schema } from 'effect';
 import { McpServer, Tool, Toolkit } from 'effect/ai';
-import { currentMcpClient, McpCaller, McpToolError, toolError } from '@app-speed/platform/mcp';
+import { currentMcpClient, isConfirmedBy, McpCaller, McpToolError, toolError } from '@app-speed/platform/mcp';
 import {
   WorkspaceActionSchema,
   WorkspaceLogoSchema,
@@ -190,12 +190,6 @@ export const WorkspaceMcpToolkit = Toolkit.make(
   RevokeProjectAccess,
 );
 
-const normalize = (value: string) => value.trim().toLowerCase();
-
-/**
- * Destructive tools require the caller to echo the target's name, so a mistaken or hallucinated ID cannot delete the
- * wrong workspace, project or membership. The expected value is never revealed in the error.
- */
 const requireConfirmation = (
   overview: WorkspaceOverview,
   workspaceId: string,
@@ -208,7 +202,7 @@ const requireConfirmation = (
     return Effect.fail(new McpToolError({ message: 'You do not have access to this workspace or project.' }));
   const value = expected(workspace);
   if (value === undefined) return Effect.fail(new McpToolError({ message: `The ${target} was not found.` }));
-  if (normalize(value) !== normalize(confirm))
+  if (!isConfirmedBy(value, confirm))
     return Effect.fail(
       new McpToolError({
         message: `confirm does not match the ${target}. Check the target with get_workspaces and confirm with the user.`,

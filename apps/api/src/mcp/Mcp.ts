@@ -9,8 +9,11 @@ const instructions = `App Speed runs Lighthouse user-flow performance audits in 
 - Start with get_workspaces to find workspace and project IDs. Pass projectId to audit tools to work inside a
   project; omit it for Public View, whose audits are visible to everyone.
 - schedule_user_flow_audit returns immediately. Poll get_audit_status until status is COMPLETE, then call
-  get_user_flow_audit_result. Share the returned url so the user can open the full report.
-- Destructive workspace tools need a confirm argument that matches the target's name. Ask the user first.`;
+  get_user_flow_audit_result. Give the user the returned url to open the full report. The url of a project audit only
+  opens for members of that project.
+- share_user_flow_audit returns a link that opens a project audit without an account. Anyone with the link can see the
+  results, so only share an audit when the user asks for it.
+- Destructive tools need a confirm argument that matches the target's name. Ask the user first.`;
 
 /** The `/mcp` endpoint, enabled when `MCP_RESOURCE_URL` is configured. */
 export const McpLive = McpHttpLive({

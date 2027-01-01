@@ -121,6 +121,7 @@ All client communication is HTTP, with SSE for progress. This keeps the browser 
 - `GET /api/audits/user-flow/:id/summary` returns `{ status, title, device, auditQueuePosition }`, without the steps.
 - The summary, progress, result, report and trace endpoints accept the token in the `x-share-token` header instead of an
   account. See [ADR-0011](adr/ADR-0011-audit-share-links.md).
+- AI clients use the MCP tools `share_user_flow_audit` and `stop_sharing_user_flow_audit`.
 
 ### Progress Stream (SSE)
 

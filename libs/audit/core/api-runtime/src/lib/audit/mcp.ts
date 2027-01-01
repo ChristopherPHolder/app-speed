@@ -6,7 +6,7 @@ import { McpCaller, McpToolError, toolError } from '@app-speed/platform/mcp';
 import { WorkspaceStore } from '@app-speed/workspace/api-runtime';
 
 import { historyHandler } from './history/Http';
-import { authorizedAuditProject } from './scope';
+import { authorizedAuditProject, type AuditAccess } from './scope';
 
 const ProjectIdParameter = Schema.optional(
   Schema.String.annotate({
@@ -22,6 +22,8 @@ export class PortalLinks extends Context.Service<
   PortalLinks,
   {
     readonly audit: (kind: string, auditId: string, projectId: string | null) => string;
+    /** Opens the results of a project audit without an account, while `shareToken` is its current token. */
+    readonly shared: (kind: string, auditId: string, shareToken: string) => string;
     readonly history: (projectId: string | null) => string;
   }
 >()('@app-speed/audit/core/api-runtime/PortalLinks') {
@@ -36,6 +38,11 @@ export class PortalLinks extends Context.Service<
       };
       return PortalLinks.of({
         audit: (kind, auditId, projectId) => scoped(`/audits/${kind}/${encodeURIComponent(auditId)}`, projectId),
+        shared: (kind, auditId, shareToken) => {
+          const url = new URL(`/shared/${kind}/${encodeURIComponent(auditId)}`, portal.origin);
+          url.searchParams.set('share', shareToken);
+          return url.href;
+        },
         history: (projectId) => scoped('/audits/history', projectId),
       });
     }),
@@ -43,10 +50,10 @@ export class PortalLinks extends Context.Service<
 }
 
 /**
- * Resolves an optional project for the calling account. `null` is Public View. A project ID is never proof of access:
- * membership and project grants are checked on every call.
+ * Resolves the calling account's access to an optional project. `null` is Public View. A project ID is never proof of
+ * access: membership and project grants are checked on every call.
  */
-export const mcpAuditProject = Effect.fn('mcpAuditProject')(function* (projectId: string | undefined) {
+export const mcpAuditAccess = Effect.fn('mcpAuditAccess')(function* (projectId: string | undefined) {
   if (projectId === undefined) return null;
   const { account } = yield* McpCaller;
   const project = yield* authorizedAuditProject(account.id, projectId).pipe(
@@ -56,8 +63,12 @@ export const mcpAuditProject = Effect.fn('mcpAuditProject')(function* (projectId
     return yield* new McpToolError({
       message: `Project ${projectId} does not exist or you do not have access to it. Use get_workspaces to list projects.`,
     });
-  return project.id;
+  return { projectId: project.id, accountId: account.id, role: project.role } satisfies AuditAccess;
 });
+
+/** The project ID of `mcpAuditAccess`, for tools that do not depend on who calls them. */
+export const mcpAuditProject = (projectId: string | undefined) =>
+  Effect.map(mcpAuditAccess(projectId), (access) => access?.projectId ?? null);
 
 const AuditSummary = Schema.Struct({
   auditId: Schema.String,

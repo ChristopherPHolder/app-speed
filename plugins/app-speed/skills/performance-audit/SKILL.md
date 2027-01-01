@@ -45,6 +45,16 @@ such as a wrong selector or a missing wait.
 
 Traces are listed without an analysis. Link the `url`, where the user can inspect and download them.
 
+## Sharing a result
+
+The `url` of a project audit only opens for project members. When the user wants to send the result to someone else or
+make it public, call `share_user_flow_audit` and give them the `shareUrl`. Anyone with that link can see the results
+without an account, so never share an audit on your own initiative. The link leaves out the steps, but screenshots show
+what the page displayed.
+
+Only workspace admins and the creator of the audit can share it. Other members can get a link that already exists from
+`get_user_flow_audit`. `stop_sharing_user_flow_audit` ends the link for good: confirm with the user first.
+
 ## Comparing runs
 
 Use `list_audits` with a `search` on the title to find earlier runs of the same flow, then compare their results
@@ -54,4 +64,4 @@ something else.
 ## Safety
 
 Workspace management tools change shared data. Destructive tools require a `confirm` argument that matches the
-target's name or email: confirm the exact target with the user before calling them.
+target's name, title or email: confirm the exact target with the user before calling them.

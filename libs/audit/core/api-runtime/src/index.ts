@@ -4,9 +4,10 @@ export {
   auditRequestProject,
   auditRequestShareToken,
   authorizedAuditProject,
+  canManageShareLink,
   isSharedWith,
 } from './lib/audit/scope';
-export { AuditMcpLive, AuditMcpToolkit, PortalLinks, mcpAuditProject } from './lib/audit/mcp';
+export { AuditMcpLive, AuditMcpToolkit, PortalLinks, mcpAuditAccess, mcpAuditProject } from './lib/audit/mcp';
 export { historyHandler, scopedHistoryHandler } from './lib/audit/history/Http';
 export { HealthGroupLive } from './lib/health/Http';
 export { RunnerGroupLive } from './lib/runner/Http';

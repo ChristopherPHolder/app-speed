@@ -252,14 +252,23 @@ describe('App Speed MCP server', () => {
         'schedule_user_flow_audit',
         'set_member_role',
         'set_workspace_logo',
+        'share_user_flow_audit',
+        'stop_sharing_user_flow_audit',
       ].sort(),
     );
     for (const annotations of byName.values()) expect(annotations.title).toBeTruthy();
     for (const name of ['get_workspaces', 'list_audits', 'get_audit_status', 'get_user_flow_audit_result'])
       expect(byName.get(name)).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
-    for (const name of ['delete_workspace', 'delete_project', 'remove_member', 'leave_workspace'])
+    for (const name of [
+      'delete_workspace',
+      'delete_project',
+      'remove_member',
+      'leave_workspace',
+      'stop_sharing_user_flow_audit',
+    ])
       expect(byName.get(name)).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-    expect(byName.get('schedule_user_flow_audit')).toMatchObject({ destructiveHint: false, openWorldHint: true });
+    for (const name of ['schedule_user_flow_audit', 'share_user_flow_audit'])
+      expect(byName.get(name)).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
   });
 
   it('lists only the workspaces of the connected account', async () => {
@@ -310,6 +319,74 @@ describe('App Speed MCP server', () => {
     expect(await failure('member', 'get_audit_status', { auditId })).toMatch(/not found in this scope/);
     expect(await failure('admin', 'get_user_flow_audit', { auditId, projectId: projectB })).toMatch(/not found/);
     expect((await ok('member', 'list_audits'))['items']).toEqual([]);
+  });
+
+  it('lets the creator and admins share a project audit and stop sharing it', async () => {
+    const schedule = async (account: string) =>
+      String((await ok(account, 'schedule_user_flow_audit', { projectId: projectA, audit: definition }))['auditId']);
+    const storedToken = (auditId: string) =>
+      runtime.runPromise(
+        Effect.gen(function* () {
+          const repo = yield* AuditRepo;
+          return (yield* repo.getRunById(Schema.decodeUnknownSync(AuditRunIdSchema)(auditId)))?.shareToken;
+        }),
+      );
+    const target = { auditId: await schedule('member'), projectId: projectA };
+    expect(await ok('member', 'get_user_flow_audit', target)).toMatchObject({ shareUrl: null, canShare: true });
+
+    const shared = await ok('member', 'share_user_flow_audit', target);
+    const token = await storedToken(target.auditId);
+    expect(token).toBeTruthy();
+    expect(shared).toEqual({
+      auditId: target.auditId,
+      shareUrl: `https://appspeed.dev/shared/user-flow/${target.auditId}?share=${token}`,
+    });
+    // An admin who did not create the audit gets the same link.
+    expect(await ok('admin', 'share_user_flow_audit', target)).toEqual(shared);
+    expect(await ok('admin', 'get_user_flow_audit', target)).toMatchObject({
+      shareUrl: shared['shareUrl'],
+      canShare: true,
+    });
+
+    expect(await failure('member', 'stop_sharing_user_flow_audit', { ...target, confirm: 'Other' })).toMatch(
+      /^confirm does not match the audit title\.(?!.*Checkout)/,
+    );
+    expect(await storedToken(target.auditId)).toBe(token);
+    const stop = { ...target, confirm: ' checkout ' };
+    expect(await ok('member', 'stop_sharing_user_flow_audit', stop)).toEqual({
+      auditId: target.auditId,
+      shareUrl: null,
+    });
+    expect(await storedToken(target.auditId)).toBeNull();
+    expect((await ok('member', 'share_user_flow_audit', target))['shareUrl']).not.toBe(shared['shareUrl']);
+
+    // Other members can pass on a link that exists, but not create or end one.
+    const byAdmin = { auditId: await schedule('admin'), projectId: projectA };
+    expect(await failure('member', 'share_user_flow_audit', byAdmin)).toMatch(/Only workspace admins and the creator/);
+    expect(await storedToken(byAdmin.auditId)).toBeNull();
+    const { shareUrl } = await ok('admin', 'share_user_flow_audit', byAdmin);
+    expect(await ok('member', 'get_user_flow_audit', byAdmin)).toMatchObject({ shareUrl, canShare: false });
+    expect(await failure('member', 'stop_sharing_user_flow_audit', { ...byAdmin, confirm: 'Checkout' })).toMatch(
+      /Only workspace admins and the creator/,
+    );
+    expect(await storedToken(byAdmin.auditId)).toBeTruthy();
+
+    for (const name of ['share_user_flow_audit', 'stop_sharing_user_flow_audit']) {
+      expect(await failure('ungranted', name, stop)).toMatch(/do not have access/);
+      expect(await failure('member', name, { auditId: target.auditId, confirm: 'Checkout' })).toMatch(
+        /not found in this scope/,
+      );
+      expect(await failure('admin', name, { ...stop, projectId: projectB })).toMatch(/not found in this scope/);
+    }
+  });
+
+  it('shares a public audit by its normal URL', async () => {
+    const { auditId, url } = await ok('member', 'schedule_user_flow_audit', { audit: definition });
+    expect(await ok('admin', 'share_user_flow_audit', { auditId })).toEqual({ auditId, shareUrl: url });
+    expect(await ok('admin', 'get_user_flow_audit', { auditId })).toMatchObject({ shareUrl: url, canShare: false });
+    expect(await failure('member', 'stop_sharing_user_flow_audit', { auditId, confirm: 'Checkout' })).toMatch(
+      /open to everyone/,
+    );
   });
 
   it('returns failed step diagnostics and completed measurements through persisted MCP results', async () => {

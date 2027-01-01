@@ -1,7 +1,13 @@
 import { Effect, Layer, Option, Predicate, Schema } from 'effect';
 import { McpServer, Tool, Toolkit } from 'effect/ai';
-import { mcpAuditProject, PortalLinks, RunnerLifecycle } from '@app-speed/audit/core/api-runtime';
-import { AuditRepo, AuditRunIdSchema } from '@app-speed/audit/core/persistence';
+import {
+  canManageShareLink,
+  mcpAuditAccess,
+  mcpAuditProject,
+  PortalLinks,
+  RunnerLifecycle,
+} from '@app-speed/audit/core/api-runtime';
+import { AuditRepo, AuditRunIdSchema, type AuditRunRecord } from '@app-speed/audit/core/persistence';
 import {
   getPartialResults,
   summarizeResults,
@@ -11,7 +17,7 @@ import {
   USER_FLOW_AUDIT_KIND_LITERAL,
 } from '@app-speed/audit/user-flow/domain';
 import { UserFlowAuditRepo, UserFlowAuditScheduler } from '@app-speed/audit/user-flow/persistence';
-import { currentMcpClient, McpCaller, McpToolError } from '@app-speed/platform/mcp';
+import { currentMcpClient, isConfirmedBy, McpCaller, McpToolError } from '@app-speed/platform/mcp';
 import { WorkspaceStore } from '@app-speed/workspace/api-runtime';
 
 const ProjectIdParameter = Schema.optional(
@@ -55,7 +61,9 @@ export const ScheduleUserFlowAudit = Tool.make('schedule_user_flow_audit', {
   .annotate(Tool.OpenWorld, true);
 
 export const GetUserFlowAudit = Tool.make('get_user_flow_audit', {
-  description: 'Returns a user-flow audit definition (title, device, steps) and its status. Useful to re-run or edit.',
+  description:
+    'Returns a user-flow audit definition (title, device, steps), its status and who can open it. Useful to re-run or ' +
+    'edit an audit, or to get the link of one that is already shared.',
   parameters: Schema.Struct({ auditId: Schema.String, projectId: ProjectIdParameter }),
   success: Schema.Struct({
     auditId: Schema.String,
@@ -63,6 +71,12 @@ export const GetUserFlowAudit = Tool.make('get_user_flow_audit', {
     queuePosition: Schema.Finite,
     audit: UserFlowAuditDefinitionSchema,
     url: Schema.String,
+    shareUrl: Schema.NullOr(Schema.String).annotate({
+      description: 'Opens the results without an account. null while the audit is private to its project.',
+    }),
+    canShare: Schema.Boolean.annotate({
+      description: 'Whether this account may create and end the share link. Always false in Public View.',
+    }),
   }),
   failure: McpToolError,
   dependencies: [McpCaller],
@@ -101,7 +115,54 @@ export const GetUserFlowAuditResult = Tool.make('get_user_flow_audit_result', {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
-export const UserFlowMcpToolkit = Toolkit.make(ScheduleUserFlowAudit, GetUserFlowAudit, GetUserFlowAuditResult);
+export const ShareUserFlowAudit = Tool.make('share_user_flow_audit', {
+  description: [
+    'Makes the results of a project audit public to anyone who has the returned shareUrl, without an account, until',
+    'sharing stops. Only call this when the user asks to share the audit or make it public. The link shows the title,',
+    'device, progress, scores, report, screenshots and traces of this one audit, but not its steps. Requires a',
+    'workspace admin or the creator of the audit. Sharing again returns the same link. Audits in Public View are',
+    'already open to everyone, so their normal URL is returned.',
+  ].join(' '),
+  parameters: Schema.Struct({ auditId: Schema.String, projectId: ProjectIdParameter }),
+  success: Schema.Struct({ auditId: Schema.String, shareUrl: Schema.String }),
+  failure: McpToolError,
+  dependencies: [McpCaller],
+})
+  .annotate(Tool.Title, 'Share user-flow audit')
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  // Publishes results beyond the workspace, so clients should ask the user.
+  .annotate(Tool.OpenWorld, true);
+
+export const StopSharingUserFlowAudit = Tool.make('stop_sharing_user_flow_audit', {
+  description:
+    'Ends the share link of a project audit, so that only project members can open it. The link never works again: ' +
+    'sharing later creates another one. Requires a workspace admin or the creator of the audit.',
+  parameters: Schema.Struct({
+    auditId: Schema.String,
+    projectId: ProjectIdParameter,
+    confirm: Schema.String.annotate({
+      description: 'Must exactly match the audit title. Confirm with the user before calling; this cannot be undone.',
+    }),
+  }),
+  success: Schema.Struct({ auditId: Schema.String, shareUrl: Schema.Null }),
+  failure: McpToolError,
+  dependencies: [McpCaller],
+})
+  .annotate(Tool.Title, 'Stop sharing user-flow audit')
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+export const UserFlowMcpToolkit = Toolkit.make(
+  ScheduleUserFlowAudit,
+  GetUserFlowAudit,
+  GetUserFlowAuditResult,
+  ShareUserFlowAudit,
+  StopSharingUserFlowAudit,
+);
 
 const StoredError = Schema.Struct({ name: Schema.optional(Schema.String), message: Schema.optional(Schema.String) });
 const describeError = (error: unknown) => {
@@ -139,6 +200,18 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
       return run;
     });
 
+    const requireDefinition = Effect.fn('requireDefinition')(function* (run: AuditRunRecord) {
+      const audit = yield* userFlowRepo.getDefinition(run.templateId).pipe(Effect.mapError(unavailable));
+      return audit ?? (yield* unavailable());
+    });
+
+    const notAllowedToShare = () =>
+      new McpToolError({
+        message:
+          'Only workspace admins and the creator of this audit can change who can open it. Ask one of them, or use ' +
+          'get_user_flow_audit to see whether it is already shared.',
+      });
+
     return UserFlowMcpToolkit.of({
       schedule_user_flow_audit: Effect.fn('UserFlowMcpToolkit.schedule_user_flow_audit')(function* (params) {
         const projectId = yield* mcpAuditProject(params.projectId);
@@ -162,16 +235,20 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
         };
       }, Effect.provide(services)),
       get_user_flow_audit: Effect.fn('UserFlowMcpToolkit.get_user_flow_audit')(function* (params) {
-        const projectId = yield* mcpAuditProject(params.projectId);
+        const access = yield* mcpAuditAccess(params.projectId);
+        const projectId = access?.projectId ?? null;
         const run = yield* requireRun(params.auditId, projectId);
-        const audit = yield* userFlowRepo.getDefinition(run.templateId).pipe(Effect.mapError(unavailable));
-        if (audit === null) return yield* unavailable();
+        const audit = yield* requireDefinition(run);
+        const url = links.audit(USER_FLOW_AUDIT_KIND_LITERAL, run.id, projectId);
+        const sharedUrl = run.shareToken && links.shared(USER_FLOW_AUDIT_KIND_LITERAL, run.id, run.shareToken);
         return {
           auditId: run.id,
           status: run.status,
           queuePosition: (yield* repo.getQueuePosition(run.id).pipe(Effect.mapError(unavailable))) ?? 0,
           audit,
-          url: links.audit(USER_FLOW_AUDIT_KIND_LITERAL, run.id, projectId),
+          url,
+          shareUrl: access === null ? url : sharedUrl,
+          canShare: canManageShareLink(run, access),
         };
       }, Effect.provide(services)),
       get_user_flow_audit_result: Effect.fn('UserFlowMcpToolkit.get_user_flow_audit_result')(function* (params) {
@@ -209,6 +286,36 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
           ),
         );
         return { status: 'SUCCESS' as const, ...summary, url };
+      }, Effect.provide(services)),
+      share_user_flow_audit: Effect.fn('UserFlowMcpToolkit.share_user_flow_audit')(function* (params) {
+        const access = yield* mcpAuditAccess(params.projectId);
+        const run = yield* requireRun(params.auditId, access?.projectId ?? null);
+        if (access === null)
+          return { auditId: run.id, shareUrl: links.audit(USER_FLOW_AUDIT_KIND_LITERAL, run.id, null) };
+        if (!canManageShareLink(run, access)) return yield* notAllowedToShare();
+        const failed = () => new McpToolError({ message: 'The audit could not be shared. Please try again.' });
+        const shareToken = yield* repo.share(run.id).pipe(Effect.mapError(failed));
+        if (shareToken === null) return yield* failed();
+        return { auditId: run.id, shareUrl: links.shared(USER_FLOW_AUDIT_KIND_LITERAL, run.id, shareToken) };
+      }, Effect.provide(services)),
+      stop_sharing_user_flow_audit: Effect.fn('UserFlowMcpToolkit.stop_sharing_user_flow_audit')(function* (params) {
+        const access = yield* mcpAuditAccess(params.projectId);
+        const run = yield* requireRun(params.auditId, access?.projectId ?? null);
+        if (access === null)
+          return yield* new McpToolError({
+            message: 'Audits in Public View are open to everyone. They have no share link that could be ended.',
+          });
+        if (!canManageShareLink(run, access)) return yield* notAllowedToShare();
+        const { title } = yield* requireDefinition(run);
+        if (!isConfirmedBy(title, params.confirm))
+          return yield* new McpToolError({
+            message:
+              'confirm does not match the audit title. Check the audit with get_user_flow_audit and confirm with the user.',
+          });
+        yield* repo
+          .unshare(run.id)
+          .pipe(Effect.mapError(() => new McpToolError({ message: 'The audit is still shared. Please try again.' })));
+        return { auditId: run.id, shareUrl: null };
       }, Effect.provide(services)),
     });
   }),
