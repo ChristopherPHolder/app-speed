@@ -7,6 +7,7 @@ import type { Throttling } from '@app-speed/audit/core/domain';
 
 import { AuditFormGroup } from './audit-builder-form';
 import { ThrottlingFieldsComponent } from './throttling-fields.component';
+import { describeDefault } from './throttling-presets';
 
 const custom = { latencyMs: 10, downloadKbps: 20, uploadKbps: 30, cpuSlowdown: 2 };
 
@@ -22,6 +23,7 @@ const render = (throttling?: Throttling, readonly = false) => {
   const fixture = TestBed.createComponent(ThrottlingFieldsComponent);
   fixture.componentRef.setInput('control', control);
   fixture.componentRef.setInput('readonly', readonly);
+  fixture.componentRef.setInput('defaultLabel', 'Default');
   fixture.detectChanges();
   const select: MatSelect = fixture.debugElement.query(By.directive(MatSelect)).componentInstance;
   const choose = (value: string) => {
@@ -29,7 +31,11 @@ const render = (throttling?: Throttling, readonly = false) => {
     fixture.detectChanges();
   };
   const inputs = () => Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('input'));
-  return { form, control, select, choose, inputs };
+  const setDefault = (label: string | null) => {
+    fixture.componentRef.setInput('defaultLabel', label);
+    fixture.detectChanges();
+  };
+  return { form, control, select, choose, inputs, setDefault };
 };
 
 describe('ThrottlingFieldsComponent', () => {
@@ -41,6 +47,33 @@ describe('ThrottlingFieldsComponent', () => {
     choose('slow-4g');
     choose('default');
     expect(form.toAudit()).not.toHaveProperty('throttling');
+  });
+
+  it('shows no throttling when there is no default, and keeps the audit as it is', () => {
+    const { form, select, choose, setDefault } = render();
+    const ids = () => select.options.map(({ value }) => value);
+    setDefault(null);
+    expect(select.value).toBe('none');
+    expect(ids()).not.toContain('default');
+    expect(form.toAudit()).not.toHaveProperty('throttling');
+
+    setDefault('Default');
+    expect(select.value).toBe('default');
+    expect(ids()).toContain('default');
+
+    choose('slow-4g');
+    setDefault(null);
+    expect(select.value).toBe('slow-4g');
+  });
+
+  it.each([
+    ['mobile', ['lighthouse'], 'Lighthouse default (Slow 4G, 4× slower CPU)'],
+    ['desktop', ['lighthouse'], 'Lighthouse default (10 Mbps)'],
+    ['mobile', ['trace', 'lighthouse'], 'Default (traces full speed, Lighthouse simulated)'],
+    ['mobile', ['trace'], null],
+    ['mobile', [], 'Default'],
+  ] as const)('describes the default on %s for %j', (device, measurements, label) => {
+    expect(describeDefault(device, measurements)).toBe(label);
   });
 
   it('starts custom values from the preset that was selected', () => {

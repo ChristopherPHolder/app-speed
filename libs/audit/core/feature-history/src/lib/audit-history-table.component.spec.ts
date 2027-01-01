@@ -7,7 +7,13 @@ import { AuditHistoryTableComponent } from './components/audit-history-table.com
 @Component({
   standalone: true,
   imports: [AuditHistoryTableComponent],
-  template: ` <ui-audit-history-table [runs]="runs()" (runSelected)="onRunSelected($event)" /> `,
+  template: `
+    <ui-audit-history-table
+      [runs]="runs()"
+      (runSelected)="onRunSelected($event)"
+      (measurementTypeChanged)="onMeasurementType($event)"
+    />
+  `,
 })
 class TestHostComponent {
   runs = signal<AuditRunSummary[]>([
@@ -26,6 +32,7 @@ class TestHostComponent {
   ]);
 
   onRunSelected = vi.fn();
+  onMeasurementType = vi.fn();
 }
 
 describe('AuditHistoryTableComponent', () => {
@@ -63,6 +70,20 @@ describe('AuditHistoryTableComponent', () => {
     expect(
       Array.from(element.querySelectorAll('.metadata > span:first-child'), (label) => label.textContent?.trim()),
     ).toEqual(['Trace', 'Lighthouse, Trace']);
+  });
+
+  it('offers a filter for every measurement type and keeps one selected', async () => {
+    const element: HTMLElement = fixture.nativeElement;
+    const chips = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('[aria-label="Filter by measurement type"] button'),
+    );
+    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['All types', 'Lighthouse', 'Trace']);
+    chips[0].click();
+    await fixture.whenStable();
+    expect(host.onMeasurementType).not.toHaveBeenCalled();
+    expect(chips[0].getAttribute('aria-selected')).toBe('true');
+    chips[2].click();
+    expect(host.onMeasurementType).toHaveBeenCalledExactlyOnceWith('trace');
   });
 
   it('expands run details without navigating, then collapses them', async () => {

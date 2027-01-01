@@ -65,7 +65,10 @@ describe('full local audit system', () => {
 
     cy.get('[data-testid="audit-progress-status"]', { timeout: 30_000 }).should('be.visible');
     cy.get('[data-testid="audit-builder-card"]').should('be.visible').and('have.class', 'audit-card--readonly');
+    cy.get('ui-audit-builder-step').should('not.exist');
+    cy.contains('[data-testid="journey-toggle"]', `${auditDraft(fixtureBaseUrl).steps.length} steps`).click();
     cy.get('input[name="audit title"]').should('be.disabled');
+    cy.get('[data-testid="journey-toggle"]').click();
     cy.contains('button', 'Fork').should('not.exist');
     cy.wait('@auditResult', { requestTimeout: 240_000, responseTimeout: 240_000 })
       .its('response.body.status')

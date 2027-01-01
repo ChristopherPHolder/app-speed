@@ -72,6 +72,25 @@ describe('SQLite persistence', () => {
             source: 'mcp',
             clientName: 'ChatGPT',
           });
+          const traced = yield* scheduler.schedule(
+            {
+              ...definition,
+              steps: [
+                ...definition.steps,
+                { type: 'customStep', step: 'startTrace' },
+                { type: 'customStep', step: 'stopTrace' },
+              ],
+            },
+            'project-a',
+          );
+          const measuring = (measurementType: string) =>
+            Effect.map(history.listRunsPage({ ...filters, projectId: 'project-a', measurementType }), ({ items }) =>
+              items.map((run) => run.id).toSorted(),
+            );
+          expect(yield* measuring('trace')).toEqual([traced]);
+          expect(yield* measuring('lighthouse')).toEqual([privateRun, traced].toSorted());
+          expect(yield* measuring('race')).toEqual([]);
+          yield* repo.completeFailure(traced, { message: 'fixture' }, 0);
           // Finish scoped fixtures so the queue assertions below still exercise public runs.
           yield* repo.completeFailure(privateRun, { message: 'fixture' }, 0);
           yield* repo.completeFailure(otherRun, { message: 'fixture' }, 0);

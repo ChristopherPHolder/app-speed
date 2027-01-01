@@ -179,6 +179,15 @@ const fullPage = screenshot(
   `${header}<path fill="#e4b062" d="M10 50h66v40H10z"/><path fill="#7fa88b" d="M84 50h66v40H84z"/>`,
 );
 
+/** The same page on a phone. */
+export const phoneScreenshots = [emptyPage, textPage, fullPage].map((src, index) => ({
+  at: [0, 962, 1120][index],
+  src: encodeURI(decodeURIComponent(src).replace('0 0 160 100', '0 0 80 160').replace('v100H0z', 'v160H0z')).replaceAll(
+    '#',
+    '%23',
+  ),
+}));
+
 /** A made-up shop with a long task, a failed request and enough images to collapse the waterfall. */
 export const traceReportFixture: TraceReport = {
   endMs: END_MS,
@@ -194,10 +203,11 @@ export const traceReportFixture: TraceReport = {
     { label: 'LCP', at: 1120 },
     { label: 'Load', at: 1838 },
   ],
-  screenshots: Array.from({ length: 9 }, (_, index) => ({
-    at: ((index + 1) * END_MS) / 9,
-    src: index < 3 ? emptyPage : index < 4 ? textPage : fullPage,
-  })),
+  screenshots: [
+    { at: 0, src: emptyPage },
+    { at: 962, src: textPage },
+    { at: 1120, src: fullPage },
+  ],
   requests,
   activity: Array.from({ length: 150 }, (_, index) => activityAt((index * END_MS) / 150)),
   frames,

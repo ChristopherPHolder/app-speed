@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/angular';
 
 import { TraceReportComponent } from './trace-report.component';
-import { traceReportFixture } from './trace-report.fixture';
+import { phoneScreenshots, traceReportFixture } from './trace-report.fixture';
 
 const meta: Meta<TraceReportComponent> = {
   title: 'Patterns/Viewer /Trace',
@@ -15,6 +15,11 @@ type Story = StoryObj<TraceReportComponent>;
 
 /** A page load, with the flame chart at its longest task. */
 export const PageLoad: Story = {};
+
+/** Pictures of a phone are narrow, so more of them fit. */
+export const PhonePage: Story = {
+  args: { report: { ...traceReportFixture, screenshots: phoneScreenshots } },
+};
 
 /** A page that loads so fast that its metrics are almost at the same time. */
 export const FastPage: Story = {

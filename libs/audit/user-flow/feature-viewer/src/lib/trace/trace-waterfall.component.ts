@@ -15,6 +15,7 @@ import {
   RESOURCE_LABEL,
 } from './trace-format';
 import { RESOURCE_TYPES, type ResourceType, type TraceReport, type TraceRequest } from './trace-report';
+import { TraceFilmstripComponent } from './trace-filmstrip.component';
 import { TraceRequestDetailsComponent } from './trace-request-details.component';
 
 const COLLAPSED_ROWS = 24;
@@ -23,7 +24,15 @@ const TICKS = 6;
 /** Every request on the time axis of the page, below what was on screen and what the main thread did. */
 @Component({
   selector: 'viewer-trace-waterfall',
-  imports: [MatButton, MatChipListbox, MatChipOption, MatIcon, TraceActivityComponent, TraceRequestDetailsComponent],
+  imports: [
+    MatButton,
+    MatChipListbox,
+    MatChipOption,
+    MatIcon,
+    TraceActivityComponent,
+    TraceFilmstripComponent,
+    TraceRequestDetailsComponent,
+  ],
   templateUrl: './trace-waterfall.component.html',
   styleUrl: './trace-waterfall.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,9 +71,6 @@ export class TraceWaterfallComponent {
   protected readonly ticks = computed(() => axisTicks(0, this.report().endMs, TICKS));
   protected readonly markers = computed(() => placeMarkers(this.report().markers, this.report().endMs));
   protected readonly markerRows = computed(() => Math.max(1, ...this.markers().map(({ row }) => row + 1)));
-  protected readonly screenshots = computed(() =>
-    this.report().screenshots.map(({ src, at }) => ({ src, alt: `Page at ${formatTime(at)}` })),
-  );
 
   protected toggle(request: TraceRequest): void {
     this.opened.update((opened) => (opened === request ? undefined : request));

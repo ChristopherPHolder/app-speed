@@ -1,7 +1,12 @@
 import { FormArray, FormControl, FormGroup, type ValidatorFn, Validators } from '@angular/forms';
 import { Schema } from 'effect';
 import { ThrottlingSchema, type DeviceType, type Throttling } from '@app-speed/audit/core/domain';
-import type { UserFlowAuditStep } from '@app-speed/audit/user-flow/domain';
+import {
+  measurementTypes,
+  type MeasurementType,
+  type UserFlowAuditDefinition,
+  type UserFlowAuditStep,
+} from '@app-speed/audit/user-flow/domain';
 import { AuditDetails } from '../audit-details';
 import { BuilderStepFormGroup, findStepSpec } from '../step-form';
 
@@ -45,6 +50,15 @@ export class AuditFormGroup extends FormGroup<{
   toAudit(): AuditDetails {
     const { throttling, ...audit } = this.getRawValue();
     return { ...audit, ...(throttling ? { throttling } : {}) } as unknown as AuditDetails;
+  }
+
+  /** Goes by the selected steps alone, so a step with an invalid field counts too. */
+  measurementTypes(): readonly MeasurementType[] {
+    const steps = this.controls.steps.controls.map(({ selectionControl }) => ({
+      type: 'customStep',
+      step: selectionControl.value,
+    }));
+    return measurementTypes(steps as unknown as UserFlowAuditDefinition['steps']);
   }
 
   addStepAt(index: number) {

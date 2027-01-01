@@ -43,7 +43,18 @@
         @for (option of outcomes; track option.label) {
           <mat-chip-option
             [selected]="outcome === option.value"
-            (selectionChange)="selectOutcome(option.value, $event)"
+            (selectionChange)="selectOne(option.value, $event, outcomeChanged)"
+          >
+            {{ option.label }}
+          </mat-chip-option>
+        }
+      </mat-chip-listbox>
+
+      <mat-chip-listbox aria-label="Filter by measurement type">
+        @for (option of measurementTypes; track option.label) {
+          <mat-chip-option
+            [selected]="measurementType === option.value"
+            (selectionChange)="selectOne(option.value, $event, measurementTypeChanged)"
           >
             {{ option.label }}
           </mat-chip-option>
@@ -193,7 +204,7 @@
 
     @if (!loading && !errorMessage && runs.length === 0) {
       <ui-empty-state heading="No audits found" icon="search_off">
-        Try another title or audit ID, or change the status and outcome filters.
+        Try another title or audit ID, or change the filters.
       </ui-empty-state>
     }
 

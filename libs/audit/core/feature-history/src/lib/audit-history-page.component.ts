@@ -22,8 +22,10 @@ import { AuditHistoryTableComponent } from './components/audit-history-table.com
       [runs]="runs()"
       [search]="search()"
       [outcome]="outcome()"
+      [measurementType]="measurementType()"
       (searchChanged)="changeSearch($event)"
       (outcomeChanged)="changeOutcome($event)"
+      (measurementTypeChanged)="changeMeasurementType($event)"
       [loading]="loading()"
       [errorMessage]="errorMessage()"
       [activeStatuses]="activeStatuses()"
@@ -47,6 +49,7 @@ export class AuditHistoryPageComponent {
   private request?: Subscription;
   readonly search = signal('');
   readonly outcome = signal<AuditResultStatus | null>(null);
+  readonly measurementType = signal<string | null>(null);
   readonly runs = signal<ReadonlyArray<AuditRunSummary>>([]);
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
@@ -79,6 +82,7 @@ export class AuditHistoryPageComponent {
         status: useStatusFilter,
         ...(this.search() ? { search: this.search() } : {}),
         ...(this.outcome() ? { outcome: this.outcome() ?? undefined } : {}),
+        ...(this.measurementType() ? { measurementType: this.measurementType() ?? undefined } : {}),
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -111,6 +115,13 @@ export class AuditHistoryPageComponent {
   changeOutcome(outcome: AuditResultStatus | null) {
     if (outcome === this.outcome()) return;
     this.outcome.set(outcome);
+    this.resetPagination();
+    this.refresh();
+  }
+
+  changeMeasurementType(type: string | null) {
+    if (type === this.measurementType()) return;
+    this.measurementType.set(type);
     this.resetPagination();
     this.refresh();
   }

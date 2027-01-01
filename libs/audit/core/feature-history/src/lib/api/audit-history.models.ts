@@ -28,6 +28,7 @@ export interface AuditHistoryPage {
 export interface ListAuditHistoryParams {
   search?: string;
   outcome?: AuditResultStatus;
+  measurementType?: string;
   limit?: number;
   cursor?: string | null;
   status?: ReadonlyArray<AuditRunStatus>;

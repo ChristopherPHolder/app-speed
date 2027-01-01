@@ -127,6 +127,25 @@ describe('Audit', () => {
     expect(byId.items[0].auditId).toBe(first.auditId);
   });
 
+  it('filters history by measurement type before pagination', async () => {
+    const title = `Measurement filter ${crypto.randomUUID()}`;
+    const trace = [
+      { type: 'customStep', step: 'startTrace' },
+      { type: 'customStep', step: 'stopTrace' },
+    ];
+    const both = await ScheduleRequest({ ...MOCK_AUDIT, title, steps: [...MOCK_AUDIT.steps, ...trace] });
+    const lighthouse = await ScheduleRequest({ ...MOCK_AUDIT, title });
+    const ids = async (measurementType: string, cursor = '') => {
+      const search = new URLSearchParams({ search: title, limit: '1', measurementType, cursor });
+      const page = await fetch(`${AUDIT_HISTORY_ENDPOINT}?${search}`).then((r) => r.json());
+      const own = page.items.map((item: { auditId: string }) => item.auditId);
+      return page.nextCursor ? [...own, ...(await ids(measurementType, page.nextCursor))] : own;
+    };
+    expect(await ids('trace')).toEqual([both.auditId]);
+    expect(await ids('lighthouse')).toEqual([lighthouse.auditId, both.auditId]);
+    expect(await ids('unknown')).toEqual([]);
+  });
+
   it('should return structured invalid query errors for bad list limits', async () => {
     const res = await fetch(`${AUDIT_HISTORY_ENDPOINT}?limit=0`);
     const body = await res.json();

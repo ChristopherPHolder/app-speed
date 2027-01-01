@@ -314,8 +314,10 @@ export class AuditHistoryTableComponent {
   @Input({ required: true }) runs: ReadonlyArray<AuditRunSummary> = [];
   @Input() search = '';
   @Input() outcome: AuditResultStatus | null = null;
+  @Input() measurementType: string | null = null;
   @Output() searchChanged = new EventEmitter<string>();
   @Output() outcomeChanged = new EventEmitter<AuditResultStatus | null>();
+  @Output() measurementTypeChanged = new EventEmitter<string | null>();
   @Input() loading = false;
   @Input() errorMessage: string | null = null;
   @Input() activeStatuses: ReadonlyArray<AuditRunStatus> = [...DEFAULT_AUDIT_RUN_FILTER];
@@ -339,6 +341,10 @@ export class AuditHistoryTableComponent {
     { label: 'Succeeded', value: 'SUCCESS' },
     { label: 'Failed', value: 'FAILURE' },
   ];
+  readonly measurementTypes: ReadonlyArray<{ label: string; value: string | null }> = [
+    { label: 'All types', value: null },
+    ...Array.from(MEASUREMENT_LABELS, ([value, label]) => ({ label, value })),
+  ];
   readonly expandedId = signal<string | null>(null);
   readonly copyMessage = signal('');
   readonly searchDraft = signal('');
@@ -347,10 +353,10 @@ export class AuditHistoryTableComponent {
     this.expandedId.update((current) => (current === id ? null : id));
   }
 
-  /** One outcome is always selected, so pressing the selected chip leaves it selected. */
-  selectOutcome(outcome: AuditResultStatus | null, change: MatChipSelectionChange) {
+  /** One chip is always selected, so pressing the selected one leaves it selected. */
+  selectOne<T>(value: T, change: MatChipSelectionChange, changed: EventEmitter<T>) {
     if (!change.isUserInput) return;
-    if (change.selected) this.outcomeChanged.emit(outcome);
+    if (change.selected) changed.emit(value);
     else change.source.select();
   }
 

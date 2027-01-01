@@ -1,7 +1,14 @@
 import { readdir, readFile } from 'node:fs/promises';
 
 import { InstalledAuditFeatures } from '@app-speed/audit/core/api-runtime';
-import { DbClient, QueryError, RecordPersistenceService } from '@app-speed/audit/core/persistence';
+import {
+  AuditHistoryRepo,
+  AuditHistoryRepoLive,
+  AuditRepoLive,
+  DbClient,
+  QueryError,
+  RecordPersistenceService,
+} from '@app-speed/audit/core/persistence';
 import { USER_FLOW_AUDIT_KIND } from '@app-speed/audit/user-flow/domain';
 import {
   UserFlowAuditRepo,
@@ -49,7 +56,10 @@ it('stores measurement types and typed results in Postgres', async () => {
         catch: (cause) => new QueryError({ message: 'Database operation failed', cause }),
       });
     const storage = Layer.merge(Layer.succeed(DbClient)({ run } as never), recordsLive);
-    const repos = Layer.merge(UserFlowAuditRepoLive, UserFlowAuditSchedulerLive).pipe(Layer.provide(storage));
+    const history = AuditHistoryRepoLive.pipe(Layer.provide(AuditRepoLive));
+    const repos = Layer.mergeAll(UserFlowAuditRepoLive, UserFlowAuditSchedulerLive, history).pipe(
+      Layer.provide(storage),
+    );
 
     await Effect.runPromise(
       Effect.gen(function* () {
@@ -77,6 +87,26 @@ it('stores measurement types and typed results in Postgres', async () => {
 
         for (const invalid of [{ results: [] }, { results: [{ ...lighthouse, type: 'unknown' }] }, {}])
           expect((yield* Effect.exit(complete(invalid)))._tag).toBe('Failure');
+
+        const traced = yield* scheduler.schedule({
+          title: 'Traced',
+          device: 'mobile',
+          steps: [
+            { type: 'customStep', step: 'snapshot' },
+            { type: 'customStep', step: 'startTrace' },
+            { type: 'customStep', step: 'stopTrace' },
+          ],
+        });
+        const runs = yield* AuditHistoryRepo;
+        const measuring = (measurementType: string) =>
+          Effect.map(
+            runs.listRunsPage({ limit: 100, cursor: null, status: null, kind: null, measurementType }),
+            ({ items }) => items.map(({ id }) => id),
+          );
+        expect(yield* measuring('trace')).toEqual([traced]);
+        expect((yield* measuring('lighthouse')).length).toBeGreaterThan(1);
+        expect(yield* measuring('lighthouse')).toContain(traced);
+        expect(yield* measuring('race')).toEqual([]);
       }).pipe(Effect.provide(InstalledAuditFeaturesLive.pipe(Layer.provideMerge(repos)))),
     );
 
@@ -85,6 +115,7 @@ it('stores measurement types and typed results in Postgres', async () => {
     ).toEqual([
       { title: 'Existing', measurement_types: ['lighthouse'] },
       { title: 'New', measurement_types: ['lighthouse'] },
+      { title: 'Traced', measurement_types: ['lighthouse', 'trace'] },
     ]);
   } finally {
     await client.close();

@@ -3,13 +3,16 @@ import { Effect } from 'effect';
 import { AuditHistoryRepo } from '@app-speed/audit/core/persistence';
 import { historyHandler } from './Http';
 
-it.effect('normalizes search and passes outcome to the paginated repository', () =>
-  historyHandler('user-flow')({ query: { search: '  Mixed Title  ', outcome: 'FAILURE', limit: '1' } }).pipe(
+it.effect('normalizes search and passes outcome and measurement type to the paginated repository', () =>
+  historyHandler('user-flow')({
+    query: { search: '  Mixed Title  ', outcome: 'FAILURE', measurementType: 'trace', limit: '1' },
+  }).pipe(
     Effect.provideService(AuditHistoryRepo, {
       listRunsPage: (params) => {
         expect(params).toEqual({
           search: 'Mixed Title',
           outcome: 'FAILURE',
+          measurementType: 'trace',
           limit: 1,
           cursor: null,
           status: null,

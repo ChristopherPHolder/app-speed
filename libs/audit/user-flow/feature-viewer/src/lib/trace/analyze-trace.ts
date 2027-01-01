@@ -24,7 +24,6 @@ type FrameNode = Handlers.ModelHandlers.Renderer.RendererThread['tree'] extends 
   : never;
 
 const ACTIVITY_SLICES = 150;
-const SCREENSHOTS = 9;
 const LONGEST_TASKS = 5;
 /** Shorter work is too small to see and would multiply the number of bars. */
 const SHORTEST_FRAME_MS = 0.05;
@@ -185,22 +184,16 @@ const readRequests = ({ NetworkRequests }: EngineData, at: (time: number) => num
       };
     });
 
-const readScreenshots = ({ Screenshots }: EngineData, at: (time: number) => number, endMs: number) => {
-  const shots = [
+const readScreenshots = ({ Screenshots }: EngineData, at: (time: number) => number, endMs: number): TraceScreenshot[] =>
+  [
     ...(Screenshots.legacySyntheticScreenshots ?? []).map(({ ts, args }) => ({ at: at(ts), src: args.dataUri })),
     ...(Screenshots.screenshots ?? []).map(({ ts, args }) => ({
       at: at(ts),
       src: `data:image/jpeg;base64,${args.snapshot}`,
     })),
-  ].sort((a, b) => a.at - b.at);
-  // Each picture shows the page as it was at the end of its part of the axis.
-  return Array.from({ length: SCREENSHOTS }, (_, index) => ((index + 1) * endMs) / SCREENSHOTS).flatMap(
-    (time): TraceScreenshot[] => {
-      const shot = shots.findLast((candidate) => candidate.at <= time) ?? shots[0];
-      return shot ? [{ at: time, src: shot.src }] : [];
-    },
-  );
-};
+  ]
+    .sort((a, b) => a.at - b.at)
+    .filter((shot, index, shots) => index === 0 || (shot.at <= endMs && shot.src !== shots[index - 1].src));
 
 type Work = Pick<TraceFrame, 'name' | 'type' | 'url' | 'line'>;
 

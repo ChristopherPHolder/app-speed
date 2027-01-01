@@ -48,7 +48,8 @@ Traces are listed without an analysis. Link the `url`, where the user can inspec
 ## Comparing runs
 
 Use `list_audits` with a `search` on the title to find earlier runs of the same flow, then compare their results
-step by step and call out regressions.
+step by step and call out regressions. Add `measurementType` (`lighthouse` or `trace`) to leave out runs that record
+something else.
 
 ## Safety
 

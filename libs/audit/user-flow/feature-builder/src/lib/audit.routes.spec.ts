@@ -60,6 +60,9 @@ describe('auditBuilderRoutes', () => {
     const auditCard = root.querySelector('[data-testid="audit-builder-card"]');
 
     expect(auditCard?.classList.contains('audit-card--readonly')).toBe(true);
+    expect(root.querySelector('ui-audit-builder-step')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-testid="journey-toggle"]')?.click();
+    await harness.fixture.whenStable();
     expect(root.querySelector<HTMLInputElement>('input[name="audit title"]')?.disabled).toBe(true);
     expect(root.textContent).not.toContain('Fork');
   });

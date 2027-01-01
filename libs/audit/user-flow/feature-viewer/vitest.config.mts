@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => ({
     watch: false,
     globals: true,
     environment: 'jsdom',
+    // The Angular plugin chooses `vmThreads`, whose workers lose Zone when they run a second file.
+    pool: 'forks',
     setupFiles: ['./src/test-setup.ts'],
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],

@@ -283,6 +283,10 @@ describe('App Speed MCP server', () => {
     expect(page['items']).toEqual([
       expect.objectContaining({ auditId, source: 'mcp', clientName: 'ChatGPT', status: 'SCHEDULED' }),
     ]);
+    const measuring = async (measurementType: string) =>
+      (await ok('member', 'list_audits', { projectId: projectA, measurementType }))['items'];
+    expect(await measuring('lighthouse')).toHaveLength(1);
+    expect(await measuring('trace')).toEqual([]);
     expect(await ok('admin', 'get_audit_status', { auditId, projectId: projectA })).toMatchObject({
       auditId,
       status: 'SCHEDULED',
