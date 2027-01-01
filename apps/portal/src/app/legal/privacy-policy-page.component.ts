@@ -38,14 +38,21 @@ import { operator } from './operator';
       <p>
         When you run an audit, App Speed stores what you submit: the URL, the user-flow steps, any values you enter in
         those steps, and the device settings. A browser in the AWS data centre in Frankfurt then loads that website, and
-        App Speed stores the results, including Lighthouse reports and screenshots of the audited pages.
+        App Speed stores the results, including Lighthouse reports and screenshots of the audited pages. If you are
+        signed in and run an audit in a project or through an AI assistant, App Speed also stores which account created
+        it.
       </p>
       <ul>
         <li>
           <strong>Audits you run without signing in are public.</strong> They appear in Public View and audit history,
           where anyone can see them.
         </li>
-        <li>Audits you run in a workspace project are visible only to members with access to that project.</li>
+        <li>
+          Audits you run in a workspace project are visible only to members with access to that project, unless its
+          creator or a workspace admin shares an audit. Anyone with its share link can then see the results, without an
+          account, until sharing is stopped or the project is deleted. Values entered in its steps are not shared, but
+          screenshots can show them.
+        </li>
         <li>
           Don't enter passwords, personal data or other secrets in audit steps, and only audit pages that don't show
           personal data. Screenshots record whatever the page displays.

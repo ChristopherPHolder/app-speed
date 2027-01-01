@@ -143,9 +143,11 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
       schedule_user_flow_audit: Effect.fn('UserFlowMcpToolkit.schedule_user_flow_audit')(function* (params) {
         const projectId = yield* mcpAuditProject(params.projectId);
         const client = yield* currentMcpClient;
+        const { account } = yield* McpCaller;
         const auditId = yield* scheduler
           .schedule(params.audit, projectId, {
             source: 'mcp',
+            accountId: account.id,
             clientId: client.clientId,
             clientName: client.clientName,
           })

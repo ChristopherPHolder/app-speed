@@ -45,6 +45,15 @@ describe('audit request scope', () => {
     management.flush({});
   });
 
+  it('sends the token of a share link instead of an account', () => {
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/shared/user-flow/run-123?share=token-1');
+    TestBed.inject(HttpClient).get('/api/audits/user-flow/run-123/result').subscribe();
+    const { request } = TestBed.inject(HttpTestingController).expectOne('/api/audits/user-flow/run-123/result');
+    expect(request.headers.get('x-share-token')).toBe('token-1');
+    expect(request.headers.has('x-project-id')).toBe(false);
+    expect(request.headers.has('Authorization')).toBe(false);
+  });
+
   it('keeps Public View requests public even when a workspace preference exists', () => {
     TestBed.inject(HttpClient).get('/api/audits/history').subscribe();
     const request = TestBed.inject(HttpTestingController).expectOne('/api/audits/history');

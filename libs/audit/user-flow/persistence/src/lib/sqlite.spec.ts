@@ -53,6 +53,7 @@ describe('SQLite persistence', () => {
           const privateRun = yield* scheduler.schedule({ ...definition, title: 'Private' }, 'project-a');
           const otherRun = yield* scheduler.schedule({ ...definition, title: 'Other' }, 'project-b', {
             source: 'mcp',
+            accountId: 'account-b',
             clientId: 'https://chatgpt.com/oauth/client.json',
             clientName: 'ChatGPT',
           });
@@ -66,8 +67,16 @@ describe('SQLite persistence', () => {
             (yield* history.listRunsPage({ ...filters, projectId: 'project-b' })).items.map((run) => run.id),
           ).toEqual([otherRun]);
           expect((yield* repo.getRunById(privateRun))?.projectId).toBe('project-a');
-          expect(yield* repo.getRunById(privateRun)).toMatchObject({ source: 'portal', clientName: null });
-          expect(yield* repo.getRunById(otherRun)).toMatchObject({ source: 'mcp', clientName: 'ChatGPT' });
+          expect(yield* repo.getRunById(privateRun)).toMatchObject({
+            source: 'portal',
+            clientName: null,
+            createdBy: null,
+          });
+          expect(yield* repo.getRunById(otherRun)).toMatchObject({
+            source: 'mcp',
+            clientName: 'ChatGPT',
+            createdBy: 'account-b',
+          });
           expect((yield* history.listRunsPage({ ...filters, projectId: 'project-b' })).items[0]).toMatchObject({
             source: 'mcp',
             clientName: 'ChatGPT',

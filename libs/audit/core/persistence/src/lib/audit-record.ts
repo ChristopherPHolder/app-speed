@@ -13,8 +13,10 @@ export const AuditStatusSchema = Schema.Literals(['SCHEDULED', 'IN_PROGRESS', 'C
 /** Where an audit was requested from. `mcp` runs were scheduled by an AI client acting for the account. */
 export const AuditSourceSchema = Schema.Literals(['portal', 'mcp']);
 export type AuditSource = typeof AuditSourceSchema.Type;
-export type AuditOrigin =
-  { readonly source: 'portal' } | { readonly source: 'mcp'; readonly clientId: string; readonly clientName: string };
+/** Who scheduled an audit, and from where. `accountId` is `null` for guests. */
+export type AuditOrigin = { readonly accountId: string | null } & (
+  { readonly source: 'portal' } | { readonly source: 'mcp'; readonly clientId: string; readonly clientName: string }
+);
 export type AuditStatus = typeof AuditStatusSchema.Type;
 
 const AuditTemplateRecordSchema = Schema.Struct({
@@ -30,6 +32,8 @@ const AuditRunRecordSchema = Schema.Struct({
   id: AuditRunIdSchema,
   templateId: AuditTemplateIdSchema,
   projectId: Schema.NullOr(Schema.String),
+  createdBy: Schema.NullOr(Schema.String),
+  shareToken: Schema.NullOr(Schema.String),
   source: AuditSourceSchema,
   clientName: Schema.NullOr(Schema.String),
   kind: AuditKindSchema,
@@ -89,6 +93,8 @@ export const decodeAuditTemplateRecord = (template: {
 
 export const decodeAuditRunRecord = (run: {
   projectId?: string | null;
+  createdBy: string | null;
+  shareToken: string | null;
   source?: string | null;
   clientName?: string | null;
   id: string;
@@ -105,6 +111,8 @@ export const decodeAuditRunRecord = (run: {
     id: run.id,
     templateId: run.templateId,
     projectId: run.projectId ?? null,
+    createdBy: run.createdBy,
+    shareToken: run.shareToken,
     source: run.source ?? 'portal',
     clientName: run.clientName ?? null,
     kind: run.kind,

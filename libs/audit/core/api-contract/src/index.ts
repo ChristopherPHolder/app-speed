@@ -20,6 +20,7 @@ export {
   historyEndpoint,
 } from './lib/audit/history/Api';
 export { reportByIdEndpoint, resultByIdEndpoint } from './lib/audit/viewer/Api';
+export { SHARE_TOKEN_HEADER, shareByIdEndpoint, unshareByIdEndpoint } from './lib/audit/share/Api';
 
 export { HealthApiGroup } from './lib/health/Api';
 export { RunnerApiGroup } from './lib/runner/Api';

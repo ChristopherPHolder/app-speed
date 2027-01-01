@@ -114,6 +114,14 @@ All client communication is HTTP, with SSE for progress. This keeps the browser 
 - `GET /api/audits/user-flow/:id/traces/:file` returns a trace as a gzipped Chrome trace file. `file` comes from the
   `trace` result. The portal analyses the trace in the browser, so the API never reads it.
 
+### Share Links
+
+- `PUT /api/audits/user-flow/:id/share` returns `{ shareToken }` for a project audit, and `DELETE` stops sharing it.
+  Both need a workspace admin or the audit's creator. `canShare` in `GET /api/audits/user-flow/:id` says who qualifies.
+- `GET /api/audits/user-flow/:id/summary` returns `{ status, title, device, auditQueuePosition }`, without the steps.
+- The summary, progress, result, report and trace endpoints accept the token in the `x-share-token` header instead of an
+  account. See [ADR-0011](adr/ADR-0011-audit-share-links.md).
+
 ### Progress Stream (SSE)
 
 - `GET /api/audits/user-flow/:id/events` returns `text/event-stream`.

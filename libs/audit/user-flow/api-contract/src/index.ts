@@ -9,6 +9,8 @@ import {
   historyEndpoint,
   reportByIdEndpoint,
   resultByIdEndpoint,
+  shareByIdEndpoint,
+  unshareByIdEndpoint,
   watchByIdEndpoint,
 } from '@app-speed/audit/core/api-contract';
 
@@ -19,6 +21,22 @@ export const findUserFlowAuditByIdEndpoint = HttpApiEndpoint.get('findUserFlowAu
   success: Schema.Struct({
     status: AuditRunStatusSchema,
     audit: UserFlowAuditDefinitionSchema,
+    auditQueuePosition: Schema.Number,
+    /** Token of the audit's share link, or `null` while it is not shared. */
+    shareToken: Schema.NullOr(Schema.String),
+    /** Whether the caller may create and end that link. Always `false` for public audits, which need none. */
+    canShare: Schema.Boolean,
+  }),
+  error: [HttpApiError.BadRequestNoContent, HttpApiError.ForbiddenNoContent, AuditNotFoundError],
+});
+
+/** What someone with a share link sees besides the results. Steps are left out: they can hold values that were typed. */
+export const summaryByIdEndpoint = HttpApiEndpoint.get('summaryById', '/:id/summary', {
+  params: { id: AuditId },
+  success: Schema.Struct({
+    status: AuditRunStatusSchema,
+    title: UserFlowAuditDefinitionSchema.fields.title,
+    device: UserFlowAuditDefinitionSchema.fields.device,
     auditQueuePosition: Schema.Number,
   }),
   error: [HttpApiError.BadRequestNoContent, HttpApiError.ForbiddenNoContent, AuditNotFoundError],
@@ -47,6 +65,9 @@ export const traceByFileEndpoint = HttpApiEndpoint.get('traceByFile', '/:id/trac
 export class UserFlowAuditApiGroup extends HttpApiGroup.make('userFlowAudit')
   .add(scheduleUserFlowAuditEndpoint)
   .add(findUserFlowAuditByIdEndpoint)
+  .add(summaryByIdEndpoint)
+  .add(shareByIdEndpoint)
+  .add(unshareByIdEndpoint)
   .add(watchByIdEndpoint)
   .add(resultByIdEndpoint)
   .add(reportByIdEndpoint)

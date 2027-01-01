@@ -5,7 +5,13 @@ import { Duration, Effect, Option, Schedule, Stream, Schema } from 'effect';
 import { Identity } from '@app-speed/platform/identity';
 import { WorkspaceStore } from '@app-speed/workspace/api-runtime';
 import { AuditNotFoundError } from '@app-speed/audit/core/api-contract';
-import { auditRequestProject, scopedHistoryHandler, RunnerLifecycle } from '@app-speed/audit/core/api-runtime';
+import {
+  auditRequestAccess,
+  auditRequestShareToken,
+  isSharedWith,
+  RunnerLifecycle,
+  scopedHistoryHandler,
+} from '@app-speed/audit/core/api-runtime';
 import { AuditFileStore, AuditRepo, type AuditRunId } from '@app-speed/audit/core/persistence';
 import { UserFlowApi } from '@app-speed/audit/user-flow/api-contract';
 import {
@@ -52,16 +58,36 @@ const normalizeError = (error: unknown) => {
   return { name: 'Error', message: typeof error === 'string' ? error : 'Unknown error', stack: '' };
 };
 
-const requireUserFlowRun = (id: AuditRunId) =>
-  Effect.gen(function* () {
-    const projectId = yield* auditRequestProject();
-    const repo = yield* AuditRepo;
-    const run = yield* repo.getRunById(id);
-    if (run === null || run.kind !== USER_FLOW_AUDIT_KIND_LITERAL || run.projectId !== projectId) {
-      return yield* new AuditNotFoundError({ id });
-    }
-    return run;
-  });
+/** The run, and whether the caller manages its share link: workspace admins and whoever created the audit do. */
+const requireUserFlowRun = Effect.fn('userFlowAudit.requireRun')(function* (id: AuditRunId) {
+  const access = yield* auditRequestAccess();
+  const repo = yield* AuditRepo;
+  const run = yield* repo.getRunById(id);
+  if (run === null || run.kind !== USER_FLOW_AUDIT_KIND_LITERAL || run.projectId !== (access?.projectId ?? null)) {
+    return yield* new AuditNotFoundError({ id });
+  }
+  // Public audits have no link of their own.
+  const canShare = access !== null && (access.role === 'admin' || run.createdBy === access.accountId);
+  return { run, canShare };
+});
+
+/** Also accepts a share link. Use it only for what such a link may show: the results, never the audit's steps. */
+const requireReadableRun = Effect.fn('userFlowAudit.requireReadableRun')(function* (id: AuditRunId) {
+  const token = yield* auditRequestShareToken();
+  if (token === undefined) return (yield* requireUserFlowRun(id)).run;
+  const repo = yield* AuditRepo;
+  const run = yield* repo.getRunById(id);
+  if (run === null || run.kind !== USER_FLOW_AUDIT_KIND_LITERAL || !(yield* isSharedWith(run, token))) {
+    return yield* new AuditNotFoundError({ id });
+  }
+  return run;
+});
+
+const requireShareableRun = Effect.fn('userFlowAudit.requireShareableRun')(function* (id: AuditRunId) {
+  const { run, canShare } = yield* requireUserFlowRun(id);
+  if (!canShare) return yield* new HttpApiError.Forbidden();
+  return run;
+});
 
 export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlowAudit', (handlers) =>
   Effect.gen(function* () {
@@ -78,8 +104,11 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
         'scheduleUserFlowAudit',
         Effect.fn('api.userFlowAudit.schedule')((request) =>
           Effect.gen(function* () {
-            const projectId = yield* auditRequestProject();
-            const auditId = yield* scheduler.schedule(request.payload, projectId);
+            const access = yield* auditRequestAccess();
+            const auditId = yield* scheduler.schedule(request.payload, access?.projectId ?? null, {
+              source: 'portal',
+              accountId: access?.accountId ?? null,
+            });
             const auditQueuePosition = yield* repo.getQueuePosition(auditId);
             yield* runnerLifecycle.requestActivation;
             return { auditId, auditQueuePosition: auditQueuePosition ?? 0 };
@@ -93,12 +122,63 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
         'findUserFlowAuditById',
         Effect.fn('api.userFlowAudit.findById')((request) =>
           Effect.gen(function* () {
-            const run = yield* requireUserFlowRun(request.params.id);
+            const { run, canShare } = yield* requireUserFlowRun(request.params.id);
             const audit = yield* userFlowRepo.getDefinition(run.templateId);
             if (audit === null) {
               return yield* new AuditNotFoundError({ id: request.params.id });
             }
-            return { status: run.status, audit, auditQueuePosition: (yield* repo.getQueuePosition(run.id)) ?? 0 };
+            return {
+              status: run.status,
+              audit,
+              auditQueuePosition: (yield* repo.getQueuePosition(run.id)) ?? 0,
+              shareToken: run.shareToken,
+              canShare,
+            };
+          }).pipe(
+            Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
+            Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),
+          ),
+        ),
+      )
+      .handle(
+        'summaryById',
+        Effect.fn('api.userFlowAudit.summaryById')((request) =>
+          Effect.gen(function* () {
+            const run = yield* requireReadableRun(request.params.id);
+            const audit = yield* userFlowRepo.getDefinition(run.templateId);
+            if (audit === null) return yield* new AuditNotFoundError({ id: request.params.id });
+            return {
+              status: run.status,
+              title: audit.title,
+              device: audit.device,
+              auditQueuePosition: (yield* repo.getQueuePosition(run.id)) ?? 0,
+            };
+          }).pipe(
+            Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
+            Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),
+          ),
+        ),
+      )
+      .handle(
+        'shareById',
+        Effect.fn('api.userFlowAudit.shareById')((request) =>
+          Effect.gen(function* () {
+            const run = yield* requireShareableRun(request.params.id);
+            const shareToken = yield* repo.share(run.id);
+            if (shareToken === null) return yield* new AuditNotFoundError({ id: request.params.id });
+            return { shareToken };
+          }).pipe(
+            Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
+            Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),
+          ),
+        ),
+      )
+      .handle(
+        'unshareById',
+        Effect.fn('api.userFlowAudit.unshareById')((request) =>
+          Effect.gen(function* () {
+            const run = yield* requireShareableRun(request.params.id);
+            yield* repo.unshare(run.id);
           }).pipe(
             Effect.catchTag('QueryError', () => new HttpApiError.BadRequest()),
             Effect.catchTag('SchemaError', () => new HttpApiError.BadRequest()),
@@ -111,9 +191,9 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
           Effect.gen(function* () {
             const httpRequest = yield* HttpServerRequest.HttpServerRequest;
             const auditId = request.params.id;
-            yield* requireUserFlowRun(auditId);
+            yield* requireReadableRun(auditId);
             const snapshot = Effect.gen(function* () {
-              const run = yield* requireUserFlowRun(auditId);
+              const run = yield* requireReadableRun(auditId);
               const position = yield* repo.getQueuePosition(auditId);
               const result = run.status === 'COMPLETE' ? yield* repo.getResultByRunId(auditId) : null;
               return {
@@ -161,7 +241,7 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
         'resultById',
         Effect.fn('api.userFlowAudit.resultById')((request) =>
           Effect.gen(function* () {
-            yield* requireUserFlowRun(request.params.id);
+            yield* requireReadableRun(request.params.id);
             const result = yield* userFlowRepo.getResultByRunId(request.params.id);
             if (result === null) return yield* new HttpApiError.NotFound();
             if (result.status === 'FAILURE') return { status: 'FAILURE', error: normalizeError(result.error) } as const;
@@ -177,7 +257,7 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
         'reportById',
         Effect.fn('api.userFlowAudit.reportById')((request) =>
           Effect.gen(function* () {
-            yield* requireUserFlowRun(request.params.id);
+            yield* requireReadableRun(request.params.id);
             const result = yield* userFlowRepo.getResultByRunId(request.params.id);
             if (result === null || result.status !== 'SUCCESS') return yield* new HttpApiError.NotFound();
             const lighthouse = result.results.find((measurement) => measurement.type === 'lighthouse');
@@ -194,7 +274,7 @@ export const UserFlowAuditGroupLive = HttpApiBuilder.group(UserFlowApi, 'userFlo
         Effect.fn('api.userFlowAudit.traceByFile')((request) =>
           Effect.gen(function* () {
             const { id, file } = request.params;
-            yield* requireUserFlowRun(id);
+            yield* requireReadableRun(id);
             const trace = yield* files.get({ auditId: id, file });
             if (Option.isNone(trace)) return yield* new HttpApiError.NotFound();
             return HttpServerResponse.stream(trace.value.content, {

@@ -56,7 +56,7 @@ export const mcpAuditProject = Effect.fn('mcpAuditProject')(function* (projectId
     return yield* new McpToolError({
       message: `Project ${projectId} does not exist or you do not have access to it. Use get_workspaces to list projects.`,
     });
-  return project;
+  return project.id;
 });
 
 const AuditSummary = Schema.Struct({

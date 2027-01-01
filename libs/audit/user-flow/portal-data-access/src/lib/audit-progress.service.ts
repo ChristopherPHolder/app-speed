@@ -36,7 +36,8 @@ export class AuditProgressService {
         const next = this.router.parseUrl(event.url);
         if (
           event.url.split('?')[0] === this.router.url.split('?')[0] &&
-          current.queryParams['projectId'] === next.queryParams['projectId']
+          current.queryParams['projectId'] === next.queryParams['projectId'] &&
+          current.queryParams['share'] === next.queryParams['share']
         )
           return;
         this.disconnect$.next();
@@ -96,14 +97,14 @@ export class AuditProgressService {
     this.eventSource?.close();
     this.currentAuditId = auditId;
 
-    // Native EventSource cannot carry bearer headers. Poll scoped runs through the authenticated HTTP client.
-    if (this.router.parseUrl(this.router.url).queryParams['projectId']) {
+    // Native EventSource cannot carry headers. Poll project and shared runs through the HTTP client, which adds them.
+    const { projectId, share } = this.router.parseUrl(this.router.url).queryParams;
+    if (projectId || share) {
+      const statusUrl = `/api/audits/user-flow/${auditId}${share ? '/summary' : ''}`;
       timer(0, 1000)
         .pipe(
           exhaustMap(() =>
-            this.http.get<{ status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETE'; auditQueuePosition: number }>(
-              `/api/audits/user-flow/${auditId}`,
-            ),
+            this.http.get<{ status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETE'; auditQueuePosition: number }>(statusUrl),
           ),
           takeWhile((run) => run.status !== 'COMPLETE', true),
           takeUntil(this.disconnect$),
