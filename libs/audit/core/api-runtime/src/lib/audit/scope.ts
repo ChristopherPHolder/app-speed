@@ -32,6 +32,20 @@ export const authorizedAuditProject = Effect.fn('authorizedAuditProject')(functi
   return rows[0] ?? null;
 });
 
+/** An account that uses a project, after its access was checked. */
+export interface AuditAccess {
+  readonly projectId: string;
+  readonly accountId: string;
+  readonly role: typeof WorkspaceRole.Type;
+}
+
+/**
+ * Whether the caller may create and end the share link of `run`, a run in the scope of `access`: workspace admins and
+ * whoever created the audit do. Public audits (`null`) are open to everyone and have no link of their own.
+ */
+export const canManageShareLink = (run: Pick<AuditRunRecord, 'createdBy'>, access: AuditAccess | null) =>
+  access !== null && (access.role === 'admin' || run.createdBy === access.accountId);
+
 /**
  * The project of a request and the account that uses it, or `null` for Public View. A project selection is only a
  * filter: membership and explicit project grants are checked afresh.
@@ -49,7 +63,7 @@ export const auditRequestAccess = Effect.fn('audit.authorizeProject')(function* 
     Effect.mapError(() => new HttpApiError.Forbidden()),
   );
   if (!project) return yield* new HttpApiError.Forbidden();
-  return { projectId: project.id, accountId: account.id, role: project.role };
+  return { projectId: project.id, accountId: account.id, role: project.role } satisfies AuditAccess;
 });
 
 export const auditRequestProject = () => Effect.map(auditRequestAccess(), (access) => access?.projectId ?? null);

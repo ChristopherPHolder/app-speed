@@ -14,6 +14,13 @@ export class McpToolError extends Schema.TaggedError<McpToolError>()('McpToolErr
 /** Maps domain errors that carry a user-facing message to a tool error. */
 export const toolError = (error: { readonly message: string }) => new McpToolError({ message: error.message });
 
+/**
+ * Destructive tools require the caller to echo the target's name, so a mistaken or hallucinated ID cannot change the
+ * wrong target. Never reveal the expected value in the error.
+ */
+export const isConfirmedBy = (expected: string, confirm: string) =>
+  expected.trim().toLowerCase() === confirm.trim().toLowerCase();
+
 export interface McpClient {
   readonly account: AccountIdentity;
   readonly clientId: string;

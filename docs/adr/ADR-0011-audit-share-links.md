@@ -35,6 +35,10 @@ again. It gives access to nothing that is not in the same database.
 
 Public audits need no token: the Share button offers their normal URL.
 
+AI clients follow the same rules ([ADR-0007](ADR-0007-mcp-server.md)). `share_user_flow_audit` returns the link,
+`stop_sharing_user_flow_audit` ends it after a `confirm` with the audit title, and `get_user_flow_audit` returns the
+current link and `canShare`. Sharing is announced as an open-world action, so that clients can ask the user first.
+
 The shared page is outside the `/audits` routes. It needs no account, does not change the selected project of a member
 who opens it, and asks search engines not to index it. Analytics receive route patterns only, never the token.
 
