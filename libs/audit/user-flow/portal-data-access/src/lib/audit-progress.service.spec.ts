@@ -139,4 +139,16 @@ describe('AuditProgressService', () => {
     subscription.unsubscribe();
     vi.restoreAllMocks();
   });
+
+  it('follows a shared audit through its summary, without an EventSource', async () => {
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/shared/user-flow/run-1?share=token-1');
+    const service = TestBed.inject(AuditProgressService);
+    const http = TestBed.inject(HttpTestingController);
+    service.watchAudit('run-1');
+    const request = await vi.waitFor(() => http.expectOne('/api/audits/user-flow/run-1/summary'));
+    request.flush({ status: 'COMPLETE', auditQueuePosition: 0 });
+    http.expectOne('/api/audits/user-flow/run-1/result').flush({ status: 'SUCCESS' });
+    expect(MockEventSource.instances).toHaveLength(0);
+    vi.restoreAllMocks();
+  });
 });

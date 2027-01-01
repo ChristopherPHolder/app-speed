@@ -16,6 +16,8 @@ const makeAuditRepoStub = (hasScheduledRuns: () => boolean) => ({
   completeFailure: () => unusedEffect,
   failAbandonedRuns: () => unusedEffect,
   getRunById: () => unusedEffect,
+  share: () => unusedEffect,
+  unshare: () => unusedEffect,
   getResultByRunId: () => unusedEffect,
 });
 

@@ -19,7 +19,7 @@ describe('SQLite database boundaries', () => {
     const path = join(directory, 'audit.sqlite');
     const client = createClient({ url: `file:${path}` });
     try {
-      await client.execute('PRAGMA user_version = 6');
+      await client.execute('PRAGMA user_version = 7');
       const exit = await Effect.runPromiseExit(
         Effect.scoped(
           Effect.gen(function* () {
@@ -31,7 +31,7 @@ describe('SQLite database boundaries', () => {
         ),
       );
       expect(exit._tag).toBe('Failure');
-      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(6);
+      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(7);
     } finally {
       client.close();
       await rm(directory, { recursive: true, force: true });
@@ -53,10 +53,20 @@ describe('SQLite database boundaries', () => {
           const db = yield* SqliteDbClient;
           expect(
             yield* db.run((current) =>
-              current.all(sql`SELECT id,project_id,source,client_id,client_name FROM audit_runs`),
+              current.all(
+                sql`SELECT id,project_id,created_by,share_token,source,client_id,client_name FROM audit_runs`,
+              ),
             ),
           ).toEqual([
-            { id: 'existing-public', project_id: null, source: 'portal', client_id: null, client_name: null },
+            {
+              id: 'existing-public',
+              project_id: null,
+              created_by: null,
+              share_token: null,
+              source: 'portal',
+              client_id: null,
+              client_name: null,
+            },
           ]);
           expect(yield* db.run((current) => current.all(sql`SELECT measurement_types FROM audit_templates`))).toEqual([
             { measurement_types: '["lighthouse"]' },
@@ -66,7 +76,7 @@ describe('SQLite database boundaries', () => {
           Effect.provideService(ConfigProvider.ConfigProvider, providePath(path)),
         ),
       );
-      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(5);
+      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(6);
     } finally {
       client.close();
       await rm(directory, { recursive: true, force: true });
@@ -97,7 +107,7 @@ describe('SQLite database boundaries', () => {
           Effect.provideService(ConfigProvider.ConfigProvider, providePath(path)),
         ),
       );
-      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(5);
+      expect((await client.execute('PRAGMA user_version')).rows[0]?.['user_version']).toBe(6);
     } finally {
       client.close();
       await rm(directory, { recursive: true, force: true });
@@ -110,6 +120,7 @@ describe('SQLite database boundaries', () => {
     const client = createClient({ url: `file:${path}` });
     try {
       await client.executeMultiple(`${resultsBeforeTraces}
+        CREATE TABLE audit_runs(id TEXT PRIMARY KEY);
         INSERT INTO audit_results VALUES ('existing'), ('trace');
         INSERT INTO user_flow_audit_results VALUES ('existing', 'flow', 'report'); PRAGMA user_version=4;`);
       await Effect.runPromise(

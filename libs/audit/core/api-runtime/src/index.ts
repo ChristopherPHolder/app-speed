@@ -1,5 +1,11 @@
 export { AuditGroupLive } from './lib/audit/Http';
-export { auditRequestProject, authorizedAuditProject } from './lib/audit/scope';
+export {
+  auditRequestAccess,
+  auditRequestProject,
+  auditRequestShareToken,
+  authorizedAuditProject,
+  isSharedWith,
+} from './lib/audit/scope';
 export { AuditMcpLive, AuditMcpToolkit, PortalLinks, mcpAuditProject } from './lib/audit/mcp';
 export { historyHandler, scopedHistoryHandler } from './lib/audit/history/Http';
 export { HealthGroupLive } from './lib/health/Http';

@@ -1,3 +1,5 @@
+import { action, overview, visitAs } from '../support/workspaces';
+
 const auditTitle = 'Deterministic fixture audit';
 
 const auditDraft = (fixtureBaseUrl: string) => ({
@@ -129,5 +131,48 @@ describe('full local audit system', () => {
       expect(traceEvents.length).to.be.greaterThan(100);
     });
     cy.get('ui-audit-summary').should('not.exist');
+  });
+
+  it('opens a shared project audit without an account until sharing stops', function () {
+    this.timeout(300_000);
+    const fixtureBaseUrl = Cypress.env('fixtureBaseUrl');
+    action({ action: 'createWorkspace', name: 'Sharing' }).then(({ id: workspaceId }) => {
+      overview().then(({ workspaces }) => {
+        const projectId = workspaces.find((workspace) => workspace.id === workspaceId)?.projects[0].id ?? '';
+        cy.request<{ auditId: string }>({
+          method: 'POST',
+          url: '/api/audits/user-flow/schedule',
+          headers: { authorization: 'Bearer e2e-admin', 'x-project-id': projectId },
+          body: { ...auditDraft(fixtureBaseUrl), title: 'Private fixture audit' },
+        }).then(({ body: { auditId } }) => {
+          visitAs(`/audits/user-flow/${auditId}?projectId=${projectId}`);
+          cy.contains('button', 'Share').click();
+          cy.contains('mat-dialog-container', 'Only project members').should('be.visible');
+          cy.contains('mat-dialog-container button', 'Create link').click();
+          cy.get<HTMLInputElement>('mat-dialog-container input').then(($link) => {
+            const link = new URL(String($link.val()));
+            expect(link.pathname).to.equal(`/shared/user-flow/${auditId}`);
+
+            visitAs(`/audits/user-flow/${auditId}`, '');
+            cy.contains('[role="alert"]', 'Unable to load this audit').should('be.visible');
+
+            visitAs(`${link.pathname}${link.search}`, '');
+            cy.contains('h1', 'Private fixture audit').should('be.visible');
+            cy.contains('button', 'Sign in').should('be.visible');
+            cy.get('ui-audit-summary .score-container', { timeout: 240_000 }).should('be.visible').and('not.be.empty');
+            cy.get('main').contains('button', 'Share').should('not.exist');
+
+            visitAs(`/audits/user-flow/${auditId}?projectId=${projectId}`);
+            cy.contains('button', 'Shared').click();
+            cy.contains('mat-dialog-container button', 'Stop sharing').click();
+            cy.contains('mat-dialog-container', 'Only project members').should('be.visible');
+
+            visitAs(`${link.pathname}${link.search}`, '');
+            cy.contains('[role="alert"]', "This link doesn't work").should('be.visible');
+            action({ action: 'deleteWorkspace', workspaceId });
+          });
+        });
+      });
+    });
   });
 });

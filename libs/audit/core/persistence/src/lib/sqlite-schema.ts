@@ -26,6 +26,8 @@ export const auditRunTable = sqliteTable(
     id: text('id').primaryKey(),
     // Retained after project deletion: an orphaned private run must never become public.
     projectId: text('project_id'),
+    createdBy: text('created_by'),
+    shareToken: text('share_token'),
     source: text('source').$type<AuditSource>().notNull().default('portal'),
     clientId: text('client_id'),
     clientName: text('client_name'),

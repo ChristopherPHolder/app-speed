@@ -294,6 +294,14 @@ describe('App Speed MCP server', () => {
       clientName: 'ChatGPT',
     });
 
+    const stored = await runtime.runPromise(
+      Effect.gen(function* () {
+        const repo = yield* AuditRepo;
+        return yield* repo.getRunById(Schema.decodeUnknownSync(AuditRunIdSchema)(auditId));
+      }),
+    );
+    expect(stored?.createdBy).toBe('member');
+
     expect(await failure('ungranted', 'schedule_user_flow_audit', { projectId: projectA, audit: definition })).toMatch(
       /does not exist or you do not have access/,
     );

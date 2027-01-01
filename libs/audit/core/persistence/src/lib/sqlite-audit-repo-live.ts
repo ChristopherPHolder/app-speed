@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, eq, lt, or, sql } from 'drizzle-orm';
 import { Clock, Effect, Layer } from 'effect';
 
@@ -36,6 +36,8 @@ const claimNextRun = Effect.fn('db.auditRun.claimNext')(function* () {
             id: auditRunTable.id,
             templateId: auditRunTable.templateId,
             projectId: auditRunTable.projectId,
+            createdBy: auditRunTable.createdBy,
+            shareToken: auditRunTable.shareToken,
             source: auditRunTable.source,
             clientName: auditRunTable.clientName,
             status: auditRunTable.status,
@@ -118,6 +120,8 @@ const getRunById = Effect.fn('db.auditRun.getById')(function* (id: AuditRunId) {
             id: auditRunTable.id,
             templateId: auditRunTable.templateId,
             projectId: auditRunTable.projectId,
+            createdBy: auditRunTable.createdBy,
+            shareToken: auditRunTable.shareToken,
             source: auditRunTable.source,
             clientName: auditRunTable.clientName,
             status: auditRunTable.status,
@@ -135,6 +139,24 @@ const getRunById = Effect.fn('db.auditRun.getById')(function* (id: AuditRunId) {
       )[0],
   );
   return row ? yield* decodeAuditRunRecord(row) : null;
+});
+
+const share = Effect.fn('db.auditRun.share')(function* (id: AuditRunId) {
+  const db = yield* SqliteDbClient;
+  const token = randomBytes(32).toString('base64url');
+  const rows = yield* db.run((client) =>
+    client
+      .update(auditRunTable)
+      .set({ shareToken: sql`coalesce(${auditRunTable.shareToken}, ${token})` })
+      .where(eq(auditRunTable.id, id))
+      .returning({ shareToken: auditRunTable.shareToken }),
+  );
+  return rows[0]?.shareToken ?? null;
+});
+
+const unshare = Effect.fn('db.auditRun.unshare')(function* (id: AuditRunId) {
+  const db = yield* SqliteDbClient;
+  yield* db.run((client) => client.update(auditRunTable).set({ shareToken: null }).where(eq(auditRunTable.id, id)));
 });
 
 const getResultByRunId = Effect.fn('db.auditResult.getByRunId')(function* (id: AuditRunId) {
@@ -219,6 +241,8 @@ export const SqliteAuditRepoLive = Layer.effect(AuditRepo)(
       hasScheduledRuns: () => provideDb(hasScheduledRuns()),
       getQueuePosition: (id: AuditRunId) => provideDb(getQueuePosition(id)),
       getRunById: (id: AuditRunId) => provideDb(getRunById(id)),
+      share: (id: AuditRunId) => provideDb(share(id)),
+      unshare: (id: AuditRunId) => provideDb(unshare(id)),
       getResultByRunId: (id: AuditRunId) => provideDb(getResultByRunId(id)),
       completeFailure: (id: AuditRunId, error: unknown, durationMs: number) =>
         provideDb(completeFailure(id, error, durationMs)),

@@ -53,7 +53,9 @@ as a management slice. See [ADR-0005](docs/adr/ADR-0005-workspaces-and-projects.
 New audits run inside a project belong to that project and require current project access for history, definitions,
 results, reports, and progress. Public View contains only unowned audits, including existing historical runs.
 See [ADR-0006](docs/adr/ADR-0006-project-audit-isolation.md) for scope propagation and deletion retention.
-Claiming, sharing, and Cron Audits remain later stages. Avoid showing example workspaces
+Runs record the account that created them. That member and workspace admins can share a project audit with a **share
+link**, which shows its results to anyone who has the link, without an account, until sharing stops. See [ADR-0011](docs/adr/ADR-0011-audit-share-links.md).
+Claiming and Cron Audits remain later stages. Avoid showing example workspaces
 or projects as if they were persisted, authorized data.
 
 ## AI clients (MCP)
@@ -80,7 +82,7 @@ above:
 - Decide invitation behavior, project permissions, admin access, and migration of existing guest audits before
   enforcing ownership. The initial management policy is specified in ADR-0005.
 
-The newer model takes precedence where terminology or ownership differs. The remaining guest-claiming, sharing,
+The newer model takes precedence where terminology or ownership differs. The remaining guest-claiming,
 durable execution, and recurrence requirements in #222 still need review when their stages are implemented.
 
 ## Architecture

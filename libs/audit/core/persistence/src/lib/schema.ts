@@ -27,6 +27,10 @@ export const auditRunTable = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     // Retained after project deletion: an orphaned private run must never become public.
     projectId: text('project_id'),
+    // Account that scheduled this run. Null for guests, and for runs from before this was recorded.
+    createdBy: text('created_by'),
+    // Lets anyone with the share link read this run's results. Null while the run is not shared.
+    shareToken: text('share_token'),
     source: text('source').$type<AuditSource>().notNull().default('portal'),
     // OAuth client id and display name of the AI client that scheduled an `mcp` run.
     clientId: text('client_id'),

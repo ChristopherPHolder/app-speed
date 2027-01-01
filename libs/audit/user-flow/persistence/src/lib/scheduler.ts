@@ -32,7 +32,7 @@ export class UserFlowAuditScheduler extends Context.Service<
 const schedule = Effect.fn('db.userFlowAudit.schedule')(function* (
   definition: UserFlowAuditDefinition,
   projectId: string | null = null,
-  origin: AuditOrigin = { source: 'portal' },
+  origin: AuditOrigin = { source: 'portal', accountId: null },
 ) {
   const db = yield* DbClient;
   const now = new Date(yield* Clock.currentTimeMillis);
@@ -68,6 +68,7 @@ const schedule = Effect.fn('db.userFlowAudit.schedule')(function* (
         templateId,
         status: 'SCHEDULED',
         projectId,
+        createdBy: origin.accountId,
         source: origin.source,
         clientId: origin.source === 'mcp' ? origin.clientId : null,
         clientName: origin.source === 'mcp' ? origin.clientName : null,

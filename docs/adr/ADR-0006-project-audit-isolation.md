@@ -15,7 +15,8 @@ is a filter, never proof of access. No project header means Public View, even fo
 
 Global and kind-specific history filter ownership before search, status/outcome filters, and cursor pagination.
 Definitions, results, HTML reports, and SSE require an exact match between the requested scope and stored owner.
-An audit ID alone cannot access a project audit. SSE checks authorization again before each snapshot.
+An audit ID alone cannot access a project audit. A share link can, see [ADR-0011](ADR-0011-audit-share-links.md).
+SSE checks authorization again before each snapshot.
 API responses use `Cache-Control: no-store` so cached responses cannot bypass current permissions.
 
 Portal audit URLs retain `projectId` as a query parameter through creation, history, viewing, and forking. Opening
@@ -35,7 +36,7 @@ project and membership. The runner may finish already queued work; deletion does
 
 ## Scope
 
-This completes the audit isolation follow-up to ADR-0005 and issue #238. Guest claiming, sharing, recurrence,
+This completes the audit isolation follow-up to ADR-0005 and issue #238. Guest claiming, recurrence,
 archival/recovery UI, and cancellation on project deletion remain separate work under #222. The runner control plane processes a shared queue and requires a separate bearer credential on claim, completion,
 heartbeat, and shutdown. This prevents ordinary accounts or anonymous callers from obtaining private definitions
 through the worker protocol. Local API-spawned runners receive an ephemeral credential; remote runners and APIs

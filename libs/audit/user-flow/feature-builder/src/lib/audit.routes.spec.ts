@@ -103,4 +103,36 @@ describe('auditBuilderRoutes', () => {
     const root: HTMLElement = harness.fixture.nativeElement;
     expect(root.textContent).toContain('Fork');
   });
+
+  it.each([
+    { url: 'run-123', sharing: {}, label: 'Share' },
+    { url: 'run-123?projectId=p1', sharing: { shareToken: null, canShare: true }, label: 'Share' },
+    { url: 'run-123?projectId=p1', sharing: { shareToken: 'token', canShare: false }, label: 'Shared' },
+    { url: 'run-123?projectId=p1', sharing: { shareToken: null, canShare: false }, label: undefined },
+  ])('offers $label for $url with $sharing', async ({ url, sharing, label }) => {
+    await TestBed.configureTestingModule({
+      providers: [
+        provideNoopAnimations(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'audits/user-flow', children: auditBuilderRoutes }], withComponentInputBinding()),
+        {
+          provide: AuditProgressService,
+          useValue: { stageName$: of('running'), queuePosition$: of(null), watchAudit: vi.fn() },
+        },
+        {
+          provide: ApiClient,
+          useValue: { findAudit: () => of({ status: 'IN_PROGRESS', audit: DEFAULT_AUDIT_DETAILS, ...sharing }) },
+        },
+      ],
+    }).compileComponents();
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(`/audits/user-flow/${url}`);
+    await harness.fixture.whenStable();
+
+    const root: HTMLElement = harness.fixture.nativeElement;
+    const button = [...root.querySelectorAll('ui-page-header button')].find((item) => /Share/.test(item.textContent));
+    expect(button?.querySelector('.mdc-button__label')?.textContent?.trim()).toBe(label);
+  });
 });

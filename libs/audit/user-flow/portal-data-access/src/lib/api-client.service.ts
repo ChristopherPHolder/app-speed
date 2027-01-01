@@ -13,7 +13,24 @@ export class ApiClient {
       status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETE';
       audit: typeof UserFlowAuditDefinitionSchema.Type;
       auditQueuePosition: number;
+      /** Missing from an API that cannot share audits yet. */
+      shareToken?: string | null;
+      canShare?: boolean;
     }>(`/api/audits/user-flow/${encodeURIComponent(auditId)}`);
+  }
+
+  findSummary(auditId: string) {
+    return this.http.get<Pick<typeof UserFlowAuditDefinitionSchema.Type, 'title' | 'device'>>(
+      `/api/audits/user-flow/${encodeURIComponent(auditId)}/summary`,
+    );
+  }
+
+  shareAudit(auditId: string) {
+    return this.http.put<{ shareToken: string }>(`/api/audits/user-flow/${encodeURIComponent(auditId)}/share`, null);
+  }
+
+  unshareAudit(auditId: string) {
+    return this.http.delete<void>(`/api/audits/user-flow/${encodeURIComponent(auditId)}/share`);
   }
 
   scheduleAudit(auditDetails: unknown) {

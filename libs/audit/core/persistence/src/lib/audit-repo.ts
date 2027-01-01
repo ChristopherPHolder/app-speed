@@ -13,6 +13,13 @@ export class AuditRepo extends Context.Service<
     /** Fails runs that started before `startedBefore` and never finished. Returns the IDs of the runs it failed. */
     failAbandonedRuns: (startedBefore: Date, error: unknown) => Effect.Effect<ReadonlyArray<string>, QueryError>;
     getRunById: (id: AuditRunId) => Effect.Effect<AuditRunRecord | null, QueryError | Schema.SchemaError>;
+    /**
+     * Shares a run and returns the token of its share link. A run has one link at a time: sharing it again, also at the
+     * same moment, returns the existing token. Returns `null` for an unknown run.
+     */
+    share: (id: AuditRunId) => Effect.Effect<string | null, QueryError>;
+    /** Stops sharing a run. Its link never works again: sharing later creates another token. */
+    unshare: (id: AuditRunId) => Effect.Effect<void, QueryError>;
     getResultByRunId: (id: AuditRunId) => Effect.Effect<AuditResultRecord | null, QueryError | Schema.SchemaError>;
   }
 >()('AuditRepo') {}

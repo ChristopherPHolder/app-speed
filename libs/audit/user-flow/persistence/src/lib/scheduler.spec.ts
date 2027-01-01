@@ -51,6 +51,7 @@ describe('UserFlowAuditScheduler', () => {
         const scheduler = yield* UserFlowAuditScheduler;
         return yield* scheduler.schedule(definition, 'project-a', {
           source: 'mcp',
+          accountId: 'account-a',
           clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
           clientName: 'Claude',
         });
@@ -65,6 +66,7 @@ describe('UserFlowAuditScheduler', () => {
     expect(inserts[2].values).toMatchObject({
       status: 'SCHEDULED',
       projectId: 'project-a',
+      createdBy: 'account-a',
       source: 'mcp',
       clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
       clientName: 'Claude',

@@ -87,6 +87,12 @@ export const shellRoutes: Route[] = [
         ],
       },
       {
+        // Outside `audits`: a share link needs no account and leaves the selected project as it is.
+        path: 'shared/user-flow',
+        loadChildren: () =>
+          import('@app-speed/audit/user-flow/feature-viewer').then((m) => m.sharedUserFlowAuditRoutes),
+      },
+      {
         path: 'convenience',
         children: [
           {

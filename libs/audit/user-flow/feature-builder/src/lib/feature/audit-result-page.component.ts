@@ -1,20 +1,28 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { catchError, map, of, startWith, switchMap } from 'rxjs';
 
 import { MessageComponent } from '@app-speed/ui/message';
-import { PageHeaderComponent, PageHeaderNavigationDirective } from '@app-speed/ui/page-header';
+import {
+  PageHeaderActionsDirective,
+  PageHeaderComponent,
+  PageHeaderNavigationDirective,
+} from '@app-speed/ui/page-header';
 import { UserFlowAuditPageComponent } from '@app-speed/audit/user-flow/feature-viewer';
 import { ApiClient, AuditProgressService } from '@app-speed/audit/user-flow/portal-data-access';
 
 import type { AuditDetails } from '../audit-details';
 import { AuditBuilderComponent } from '../components/audit-builder.component';
+import { ShareAuditDialogComponent, type ShareAuditDialogData } from '../components/share-audit-dialog.component';
 
 type AuditLoadState =
-  { status: 'loading' } | { status: 'loaded'; audit: AuditDetails } | { status: 'failed'; message: string };
+  | { status: 'loading' }
+  | { status: 'loaded'; audit: AuditDetails; shareToken: string | null; canShare: boolean }
+  | { status: 'failed'; message: string };
 
 const INITIAL_AUDIT_LOAD_STATE: AuditLoadState = { status: 'loading' };
 
@@ -27,6 +35,7 @@ const INITIAL_AUDIT_LOAD_STATE: AuditLoadState = { status: 'loading' };
     MatButton,
     MatIcon,
     MessageComponent,
+    PageHeaderActionsDirective,
     PageHeaderComponent,
     PageHeaderNavigationDirective,
   ],
@@ -54,6 +63,12 @@ const INITIAL_AUDIT_LOAD_STATE: AuditLoadState = { status: 'loading' };
         >
           <mat-icon aria-hidden="true">arrow_back</mat-icon>Audit history
         </a>
+        @if (showShare()) {
+          <button uiPageHeaderActions matButton="outlined" type="button" (click)="shareAudit()">
+            <mat-icon aria-hidden="true">{{ shareToken() ? 'link' : 'share' }}</mat-icon
+            >{{ shareToken() ? 'Shared' : 'Share' }}
+          </button>
+        }
       </ui-page-header>
       @if (loadError(); as message) {
         <ui-message data-testid="audit-inline-error" tone="error">{{ message }}</ui-message>
@@ -73,9 +88,12 @@ const INITIAL_AUDIT_LOAD_STATE: AuditLoadState = { status: 'loading' };
 })
 export class AuditResultPageComponent {
   readonly id = input.required<string>();
+  /** From the URL. Public audits have none. */
+  readonly projectId = input<string>();
   private readonly api = inject(ApiClient);
   private readonly progress = inject(AuditProgressService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   readonly stage = toSignal(
     toObservable(this.id).pipe(
@@ -89,7 +107,12 @@ export class AuditResultPageComponent {
   private readonly auditLoadState$ = toObservable(this.id).pipe(
     switchMap((auditId) =>
       this.api.findAudit(auditId).pipe(
-        map(({ audit }): AuditLoadState => ({ status: 'loaded', audit })),
+        map(({ audit, shareToken = null, canShare = false }): AuditLoadState => ({
+          status: 'loaded',
+          audit,
+          shareToken,
+          canShare,
+        })),
         catchError(() =>
           of<AuditLoadState>({
             status: 'failed',
@@ -105,6 +128,18 @@ export class AuditResultPageComponent {
     const state = this.auditLoadState();
     return state.status === 'loaded' ? state.audit : null;
   });
+  readonly shareToken = linkedSignal(() => {
+    const state = this.auditLoadState();
+    return state.status === 'loaded' ? state.shareToken : null;
+  });
+  private readonly canShare = computed(() => {
+    const state = this.auditLoadState();
+    return state.status === 'loaded' && state.canShare;
+  });
+  /** Everyone can pass on a link that exists. Only some members can create one. */
+  protected readonly showShare = computed(
+    () => this.loadedAudit() !== null && (!this.projectId() || this.canShare() || this.shareToken() !== null),
+  );
   readonly loadError = computed(() => {
     const state = this.auditLoadState();
     return state.status === 'failed' ? state.message : null;
@@ -112,6 +147,18 @@ export class AuditResultPageComponent {
   readonly primaryAction = computed<'fork' | 'none'>(() =>
     this.stage() === 'done' || this.stage() === 'failed' ? 'fork' : 'none',
   );
+
+  shareAudit(): void {
+    this.dialog.open<ShareAuditDialogComponent, ShareAuditDialogData>(ShareAuditDialogComponent, {
+      width: '480px',
+      data: {
+        auditId: this.id(),
+        isPublic: !this.projectId(),
+        canShare: this.canShare(),
+        shareToken: this.shareToken,
+      },
+    });
+  }
 
   forkAudit(audit: AuditDetails): void {
     void this.router.navigate(['/audits/user-flow'], {

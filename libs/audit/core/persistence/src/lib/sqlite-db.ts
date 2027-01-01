@@ -7,7 +7,7 @@ import { Config, Context, Effect, Layer, Schedule } from 'effect';
 import { QueryError } from './db';
 import { schema } from './sqlite-schema';
 
-const schemaVersion = 5;
+const schemaVersion = 6;
 /** Statements that upgrade a database from the indexed version to the next one. */
 const upgrades: Record<number, ReadonlyArray<string>> = {
   1: [
@@ -30,6 +30,7 @@ const upgrades: Record<number, ReadonlyArray<string>> = {
     'DROP TABLE user_flow_audit_results',
     'ALTER TABLE user_flow_audit_results_next RENAME TO user_flow_audit_results',
   ],
+  5: ['ALTER TABLE audit_runs ADD COLUMN created_by TEXT', 'ALTER TABLE audit_runs ADD COLUMN share_token TEXT'],
 };
 
 export class SqliteDbClient extends Context.Service<
@@ -92,7 +93,8 @@ export class SqliteDbClient extends Context.Service<
             status TEXT NOT NULL DEFAULT 'SCHEDULED' CHECK(status IN ('SCHEDULED','IN_PROGRESS','COMPLETE')),
             created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER,
             duration_ms INTEGER, project_id TEXT,
-            source TEXT NOT NULL DEFAULT 'portal' CHECK(source IN ('portal','mcp')), client_id TEXT, client_name TEXT);
+            source TEXT NOT NULL DEFAULT 'portal' CHECK(source IN ('portal','mcp')), client_id TEXT, client_name TEXT,
+            created_by TEXT, share_token TEXT);
           CREATE INDEX IF NOT EXISTS audit_runs_project_history_idx ON audit_runs(project_id, created_at, id);
           CREATE INDEX IF NOT EXISTS audit_runs_scheduled_queue_idx ON audit_runs(status, created_at, id);
           CREATE TABLE IF NOT EXISTS audit_results (
