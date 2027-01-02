@@ -25,6 +25,21 @@ const auditDraft = (fixtureBaseUrl: string) => ({
   ],
 });
 
+/** Stands in for a browser with WebMCP, and returns the tools that the page registers. */
+const offerWebMcp = () => {
+  const tools: Record<string, (args: unknown) => Promise<unknown>> = {};
+  cy.on('window:before:load', (win) => {
+    Object.defineProperty(win.document, 'modelContext', {
+      value: {
+        registerTool: ({ name, execute }: { name: string; execute: (args: unknown) => Promise<unknown> }) => {
+          tools[name] = execute;
+        },
+      },
+    });
+  });
+  return tools;
+};
+
 describe('full local audit system', () => {
   it('runs, persists, and reopens a real user-flow audit', function () {
     this.timeout(300_000);
@@ -176,26 +191,34 @@ describe('full local audit system', () => {
     });
   });
 
-  it('repeats a project audit and shows the first check', function () {
+  it('repeats a project audit, shows the first check and lets an agent in the browser pause it', function () {
     this.timeout(600_000);
     const fixtureBaseUrl = Cypress.env('fixtureBaseUrl');
-    action({ action: 'createWorkspace', name: 'Repeating' }).then(({ id: workspaceId }) => {
+    const agentTools = offerWebMcp();
+    action({ action: 'createWorkspace', name: 'Checkout' }).then(({ id: workspaceId }) => {
       overview().then(({ workspaces }) => {
         const projectId = workspaces.find((workspace) => workspace.id === workspaceId)?.projects[0].id ?? '';
         cy.request<{ auditId: string }>({
           method: 'POST',
           url: '/api/audits/user-flow/schedule',
           headers: { authorization: 'Bearer e2e-admin', 'x-project-id': projectId },
-          body: { ...auditDraft(fixtureBaseUrl), title: 'Repeated fixture audit' },
+          body: { ...auditDraft(fixtureBaseUrl), title: 'Checkout fixture audit' },
         }).then(({ body: { auditId } }) => {
           visitAs(`/audits/user-flow/${auditId}?projectId=${projectId}`);
           cy.contains('button', 'Repeat', { timeout: 240_000 }).click();
           cy.get('mat-dialog-container').should('contain.text', '365 runs a month').contains('button', 'Start').click();
 
           cy.location('pathname').should('match', /^\/audits\/cron\/[0-9a-f-]+$/);
-          cy.contains('h1', 'Repeated fixture audit').should('be.visible');
+          cy.contains('h1', 'Checkout fixture audit').should('be.visible');
           cy.contains('3 of 3 runs', { timeout: 300_000 }).should('be.visible');
           cy.get('lib-cron-audit-page [role="slider"]').should('have.attr', 'aria-valuetext').and('match', /\d/);
+          cy.location('pathname').then((path) => {
+            const cronAuditId = path.split('/').at(-1);
+            cy.wrap(agentTools).should('have.property', 'pause_cron_audit');
+            cy.then(() => agentTools['pause_cron_audit']({ cronAuditId, projectId })).should('contain', cronAuditId);
+          });
+          cy.contains('button', 'Resume').should('be.visible');
+
           cy.contains('a', 'Open report').click();
           cy.get('ui-audit-summary .score-container', { timeout: 30_000 }).should('be.visible').and('not.be.empty');
 

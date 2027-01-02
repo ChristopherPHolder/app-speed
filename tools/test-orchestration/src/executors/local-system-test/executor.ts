@@ -97,8 +97,8 @@ export default async function localSystemTestExecutor(
       ) {
         throw new Error('Live Clerk E2E requires development CLERK_SECRET_KEY and CLERK_PUBLISHABLE_KEY.');
       }
-      setEnvironment(originalEnvironment, 'CLERK_AUTHORIZED_PARTIES', `http://127.0.0.1:${portalPort}`);
     }
+    setEnvironment(originalEnvironment, 'CLERK_AUTHORIZED_PARTIES', `http://127.0.0.1:${portalPort}`);
     setEnvironment(originalEnvironment, 'PORT', String(apiPort));
     setEnvironment(originalEnvironment, 'API_BASE_URL', `http://127.0.0.1:${apiPort}`);
     setEnvironment(originalEnvironment, 'SQLITE_PATH', join(temporaryDirectory, 'audit.sqlite'));
