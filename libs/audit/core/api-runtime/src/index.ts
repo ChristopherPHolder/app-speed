@@ -4,7 +4,7 @@ export {
   auditRequestProject,
   auditRequestShareToken,
   authorizedAuditProject,
-  canManageShareLink,
+  canManage,
   isSharedWith,
 } from './lib/audit/scope';
 export { AuditMcpLive, AuditMcpToolkit, PortalLinks, mcpAuditAccess, mcpAuditProject } from './lib/audit/mcp';
@@ -20,3 +20,6 @@ export { RunnerLifecycle, RunnerLifecycleLive } from './lib/runner/RunnerLifecyc
 export { RunnerManager } from './lib/runner/RunnerManager';
 export { RunnerRegistry, RunnerRegistryLive } from './lib/runner/RunnerRegistry';
 export { InstalledAuditFeatures } from './lib/runner/InstalledAuditFeatures';
+export { CronAuditDispatcherLive } from './lib/cron/CronAuditDispatcher';
+export { CronAuditMcpLive } from './lib/cron/mcp';
+export { CronAuditGroupLive } from './lib/cron/Http';

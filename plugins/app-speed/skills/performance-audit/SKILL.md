@@ -1,6 +1,6 @@
 ---
 name: performance-audit
-description: Audit a website's loading and interaction performance with App Speed (Lighthouse user flows and Chrome traces) and explain the results. Use when the user asks to audit, measure, benchmark or compare the performance or Core Web Vitals of a URL or user journey, to record a performance trace, or to check an App Speed audit.
+description: Audit a website's loading and interaction performance with App Speed (Lighthouse user flows and Chrome traces) and explain the results. Use when the user asks to audit, measure, benchmark or compare the performance or Core Web Vitals of a URL or user journey, to record a performance trace, to repeat an audit on a schedule and follow how its metrics develop, or to check an App Speed audit.
 ---
 
 # Performance audit with App Speed
@@ -57,11 +57,25 @@ what the page displayed.
 Only workspace admins and the creator of the audit can share it. Other members can get a link that already exists from
 `get_user_flow_audit`. `stop_sharing_user_flow_audit` ends the link for good: confirm with the user first.
 
+## Following a page over time
+
+`create_cron_audit` repeats a project audit every N hours and charts its metrics. It needs the `auditId` of a successful
+Lighthouse audit, so schedule the journey once and wait for its result first. The defaults, 3 runs every 6 hours and a
+pause after 3 failed checks in a row, suit most pages. Say how many runs a month the settings mean before creating one.
+
+To report how a page develops, call `list_cron_audits` and then `get_cron_audit_series` for each step that matters.
+Compare the latest median with the usual range, and call a metric worse only when the tool marks it as changed. A change
+is a hint: open the run that represents the check with `get_user_flow_audit_result` to explain it.
+
+When a Cron Audit paused itself, `get_cron_audit` lists the failed checks with their errors. If the page changed, fork
+the journey: schedule the repaired version, and when it succeeds pass its `auditId` to `update_cron_audit`, which keeps
+the history. Then call `resume_cron_audit`. Pause instead of deleting when the charts should stay.
+
 ## Comparing runs
 
 Use `list_audits` with a `search` on the title to find earlier runs of the same flow, then compare their results
 step by step and call out regressions. Add `measurementType` (`lighthouse` or `trace`) to leave out runs that record
-something else.
+something else. Runs of Cron Audits are left out unless `includeCronAudits` is set.
 
 ## Safety
 

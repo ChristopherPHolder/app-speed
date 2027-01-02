@@ -6,6 +6,7 @@ import { DevTools } from 'effect/devtools';
 import {
   AbandonedRunReaperLive,
   AwsRunnerManagerLive,
+  CronAuditDispatcherLive,
   LocalRunnerManagerLive,
   ManualRunnerManagerLive,
   RunnerIdleReaperLive,
@@ -21,6 +22,8 @@ import {
   AuditFileStoreLive,
   AuditHistoryRepoLive,
   AuditRepoLive,
+  CronAuditRepoLive,
+  SqliteCronAuditRepoLive,
   DbClient,
   DiskAuditFileStoreLive,
   RecordPersistenceLive,
@@ -53,13 +56,16 @@ export const makeMainLayer = (workspaceServices: Layer.Layer<Identity | Workspac
             ? ManualRunnerManagerLive
             : LocalRunnerManagerLive;
       const production = yield* productionStorage;
-      const PostgresBase = Layer.mergeAll(DbClient.live, RecordPersistenceLive);
+      const PostgresBase = Layer.provideMerge(CronAuditRepoLive, Layer.mergeAll(DbClient.live, RecordPersistenceLive));
       const PostgresRepos = Layer.provideMerge(AuditHistoryRepoLive, Layer.provideMerge(AuditRepoLive, PostgresBase));
       const PostgresPersistence = Layer.provideMerge(
         UserFlowAuditSchedulerLive,
         Layer.provideMerge(UserFlowAuditRepoLive, PostgresRepos),
       );
-      const SqliteBase = Layer.provideMerge(SqliteRecordPersistenceLive, SqliteDbClient.live);
+      const SqliteBase = Layer.provideMerge(
+        Layer.mergeAll(SqliteRecordPersistenceLive, SqliteCronAuditRepoLive),
+        SqliteDbClient.live,
+      );
       const SqliteRepos = Layer.provideMerge(
         SqliteAuditHistoryRepoLive,
         Layer.provideMerge(SqliteAuditRepoLive, SqliteBase),
@@ -79,7 +85,12 @@ export const makeMainLayer = (workspaceServices: Layer.Layer<Identity | Workspac
       const WithUserFlowScheduler = Layer.provideMerge(InstalledAuditFeaturesLive, BaseLayer);
       const WithRunnerManager = Layer.provideMerge(RunnerManagerLive, WithUserFlowScheduler);
       const AppLayer = Layer.provideMerge(RunnerLifecycleLive, WithRunnerManager);
-      const RuntimeLayer = Layer.mergeAll(HttpLive, RunnerIdleReaperLive, AbandonedRunReaperLive);
+      const RuntimeLayer = Layer.mergeAll(
+        HttpLive,
+        RunnerIdleReaperLive,
+        AbandonedRunReaperLive,
+        CronAuditDispatcherLive,
+      );
 
       return Layer.provide(RuntimeLayer, AppLayer);
     }),

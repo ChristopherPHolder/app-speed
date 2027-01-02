@@ -12,13 +12,14 @@ import {
   type AuditStatus,
 } from './audit-record';
 import { DbClient } from './db';
-import { auditResultTable, auditRunTable, auditTemplateTable } from './schema';
+import { auditResultTable, auditRunTable, auditTemplateTable, cronAuditCheckTable } from './schema';
 
 const listRunsPage = Effect.fn('db.auditHistory.listPage')(function* (params: {
   projectId?: string | null;
   search?: string | null;
   outcome?: 'SUCCESS' | 'FAILURE' | null;
   measurementType?: string | null;
+  includeCronAudits?: boolean;
   limit: number;
   cursor: AuditRunListCursor | null;
   status: ReadonlyArray<AuditStatus> | null;
@@ -30,6 +31,7 @@ const listRunsPage = Effect.fn('db.auditHistory.listPage')(function* (params: {
   const search = params.search?.trim();
   const filters = [
     params.projectId ? eq(auditRunTable.projectId, params.projectId) : isNull(auditRunTable.projectId),
+    params.includeCronAudits ? undefined : isNull(auditRunTable.cronCheckId),
     search
       ? or(
           sql`strpos(lower(${auditTemplateTable.title}), lower(${search})) > 0`,
@@ -58,6 +60,7 @@ const listRunsPage = Effect.fn('db.auditHistory.listPage')(function* (params: {
         kind: auditTemplateTable.kind,
         title: auditTemplateTable.title,
         measurementTypes: auditTemplateTable.measurementTypes,
+        cronAuditId: cronAuditCheckTable.cronAuditId,
         source: auditRunTable.source,
         clientName: auditRunTable.clientName,
         status: auditRunTable.status,
@@ -69,6 +72,7 @@ const listRunsPage = Effect.fn('db.auditHistory.listPage')(function* (params: {
       })
       .from(auditRunTable)
       .innerJoin(auditTemplateTable, eq(auditTemplateTable.id, auditRunTable.templateId))
+      .leftJoin(cronAuditCheckTable, eq(cronAuditCheckTable.id, auditRunTable.cronCheckId))
       .leftJoin(auditResultTable, eq(auditResultTable.runId, auditRunTable.id))
       .orderBy(desc(auditRunTable.createdAt), desc(auditRunTable.id))
       .limit(limit + 1);
@@ -109,6 +113,7 @@ export const AuditHistoryRepoLive = Layer.effect(AuditHistoryRepo)(
         search?: string | null;
         outcome?: 'SUCCESS' | 'FAILURE' | null;
         measurementType?: string | null;
+        includeCronAudits?: boolean;
         limit: number;
         cursor: AuditRunListCursor | null;
         status: ReadonlyArray<AuditStatus> | null;

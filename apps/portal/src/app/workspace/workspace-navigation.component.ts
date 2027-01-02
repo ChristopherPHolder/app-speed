@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, afterNextRender, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, input, output } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatDivider } from '@angular/material/divider';
 import { MatListItem, MatListItemIcon, MatListItemTitle, MatNavList } from '@angular/material/list';
@@ -74,7 +74,7 @@ const activeMatch = (exact: boolean): IsActiveMatchOptions => ({
     <mat-divider />
     <p class="group-label">Audit tools</p>
     <mat-nav-list aria-label="Audit tools">
-      @for (tool of tools; track tool.path) {
+      @for (tool of tools(); track tool.path) {
         <a
           mat-list-item
           [routerLink]="tool.path"
@@ -122,11 +122,15 @@ export class WorkspaceNavigationComponent {
   protected readonly state = inject(WorkspaceState);
   readonly showAccount = input(true);
   readonly navigate = output<void>();
-  protected readonly tools = [
+  protected readonly tools = computed(() => [
     { path: '/audits/user-flow', label: 'Run audit', icon: 'speed', match: activeMatch(true) },
     { path: '/audits/history', label: 'Audit history', icon: 'history', match: activeMatch(true) },
+    // Public View has none: a Cron Audit belongs to a project.
+    ...(this.state.project()
+      ? [{ path: '/audits/cron', label: 'Cron Audits', icon: 'autorenew', match: activeMatch(false) }]
+      : []),
     { path: '/convenience', label: 'Trace tools', icon: 'construction', match: activeMatch(false) },
-  ];
+  ]);
   constructor() {
     afterNextRender(() => {
       if (!this.state.overview() && !this.state.error()) void this.state.refresh();

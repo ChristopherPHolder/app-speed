@@ -76,6 +76,54 @@ describe('ShellComponent', () => {
     expect(current?.textContent).toContain('Run audit');
   });
 
+  it('offers Cron Audits only inside a project', async () => {
+    const project = signal<{ id: string } | undefined>({ id: 'personal' });
+    await TestBed.configureTestingModule({
+      imports: [ShellComponent],
+      providers: [
+        provideRouter([{ path: '**', component: TestRouteComponent }]),
+        {
+          provide: WorkspaceState,
+          useValue: {
+            error: signal(''),
+            loading: signal(false),
+            saving: signal(false),
+            overview: signal(undefined),
+            workspace: signal(undefined),
+            workspaceId: signal(''),
+            project,
+            projectId: signal('personal'),
+            refresh: vi.fn(),
+          },
+        },
+        {
+          provide: PortalAuthService,
+          useValue: {
+            signedIn: signal(true),
+            availability: signal('ready'),
+            accountLabel: signal('test@example.com'),
+            accountImageUrl: signal(''),
+          },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ShellComponent);
+    await TestBed.inject(Router).navigateByUrl('/audits/cron/cron-1?projectId=personal');
+    await fixture.whenStable();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+    await fixture.whenStable();
+    const link = () =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('mat-nav-list a')).find(
+        ({ textContent }) => textContent?.includes('Cron Audits'),
+      );
+    expect(link()?.getAttribute('href')).toBe('/audits/cron?projectId=personal');
+    expect(link()?.getAttribute('aria-current')).toBe('page');
+
+    project.set(undefined);
+    await fixture.whenStable();
+    expect(link()).toBeUndefined();
+  });
+
   it('reopens the cookie settings from the footer', async () => {
     await TestBed.configureTestingModule({
       imports: [ShellComponent],

@@ -17,6 +17,8 @@ export const AuditHistoryQuerySchema = Schema.Struct({
   outcome: Schema.optional(Schema.String),
   /** Keeps the audits that record this, alone or with something else. */
   measurementType: Schema.optional(Schema.String),
+  /** `include` also lists the runs of Cron Audits. */
+  cron: Schema.optional(Schema.String),
   limit: Schema.optional(Schema.String),
   cursor: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
@@ -28,6 +30,8 @@ export const AuditHistoryItemSchema = Schema.Struct({
   title: Schema.String,
   /** What the audit records, for example `lighthouse`. The audit kind defines the values. */
   measurementTypes: Schema.Array(Schema.String),
+  /** The Cron Audit that started this run. */
+  cronAuditId: Schema.NullOr(Schema.String),
   /** `mcp` when an AI client (Claude, ChatGPT, …) scheduled the audit for the account. */
   source: Schema.Literals(['portal', 'mcp']),
   clientName: Schema.NullOr(Schema.String),

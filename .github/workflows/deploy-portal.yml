@@ -58,11 +58,13 @@ jobs:
         if: ${{ github.event_name == 'push' }}
         env:
           CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+          PORTAL_WEBMCP_ORIGIN_TRIAL_TOKEN: ${{ vars.PORTAL_WEBMCP_ORIGIN_TRIAL_TOKEN }}
         run: pnpm exec nx deploy portal --configuration=production
 
       - name: Deploy Portal (Manual)
         if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           CLERK_PUBLISHABLE_KEY: ${{ vars[inputs.environment == 'production' && 'CLERK_PUBLISHABLE_KEY' || 'CLERK_DEVELOPMENT_PUBLISHABLE_KEY'] }}
+          PORTAL_WEBMCP_ORIGIN_TRIAL_TOKEN: ${{ vars.PORTAL_WEBMCP_ORIGIN_TRIAL_TOKEN }}
           DEPLOY_ENV: ${{ github.event.inputs.environment }}
         run: pnpm exec nx deploy portal --configuration="${DEPLOY_ENV}"

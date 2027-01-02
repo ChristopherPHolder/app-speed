@@ -1,7 +1,7 @@
 import { Effect, Layer, Option, Predicate, Schema } from 'effect';
 import { McpServer, Tool, Toolkit } from 'effect/ai';
 import {
-  canManageShareLink,
+  canManage,
   mcpAuditAccess,
   mcpAuditProject,
   PortalLinks,
@@ -250,7 +250,7 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
           audit,
           url,
           shareUrl: access === null ? url : sharedUrl,
-          canShare: canManageShareLink(run, access),
+          canShare: canManage(run, access),
         };
       }, Effect.provide(services)),
       get_user_flow_audit_result: Effect.fn('UserFlowMcpToolkit.get_user_flow_audit_result')(function* (params) {
@@ -294,7 +294,7 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
         const run = yield* requireRun(params.auditId, access?.projectId ?? null);
         if (access === null)
           return { auditId: run.id, shareUrl: links.audit(USER_FLOW_AUDIT_KIND_LITERAL, run.id, null) };
-        if (!canManageShareLink(run, access)) return yield* notAllowedToShare();
+        if (!canManage(run, access)) return yield* notAllowedToShare();
         const failed = () => new McpToolError({ message: 'The audit could not be shared. Please try again.' });
         const shareToken = yield* repo.share(run.id).pipe(Effect.mapError(failed));
         if (shareToken === null) return yield* failed();
@@ -307,7 +307,7 @@ export const UserFlowMcpToolsLive = UserFlowMcpToolkit.toLayer(
           return yield* new McpToolError({
             message: 'Audits in Public View are open to everyone. They have no share link that could be ended.',
           });
-        if (!canManageShareLink(run, access)) return yield* notAllowedToShare();
+        if (!canManage(run, access)) return yield* notAllowedToShare();
         const { title } = yield* requireDefinition(run);
         if (!isConfirmedBy(title, params.confirm))
           return yield* new McpToolError({

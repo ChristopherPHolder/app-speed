@@ -4,6 +4,7 @@ import { HttpRouter } from 'effect/http';
 import { Identity, IdentityUnavailable, SignInRequired } from '@app-speed/platform/identity';
 
 import { currentMcpClient, describeMcpClient, McpCaller, McpToolError } from './index';
+import { PORTAL_CLIENT_ID } from './caller';
 import { McpHttpLive } from './http';
 
 const WhoAmI = Tool.make('who_am_i', {
@@ -186,6 +187,7 @@ describe('MCP client attribution', () => {
     ['https://cursor.com/oauth/client.json', 'Cursor', 'Cursor'],
     ['https://vscode.dev/oauth/client.json', undefined, 'vscode.dev'],
     ['opaque_client_id', undefined, 'MCP client'],
+    [PORTAL_CLIENT_ID, 'claude-code', 'Browser agent'],
   ])('names %s (%s) as %s', (clientId, info, name) => {
     expect(describeMcpClient(clientId, info)).toBe(name);
   });

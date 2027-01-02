@@ -60,6 +60,17 @@ export const clerkFrontendApiUrl = (publishableKey: string): Option.Option<strin
   );
 };
 
+/** The origins of the portal that sessions are accepted from. */
+export const authorizedParties = Config.String('CLERK_AUTHORIZED_PARTIES').pipe(
+  Config.withDefault('http://localhost:4200'),
+  Config.map((value) =>
+    value
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  ),
+);
+
 const loadAccount = Effect.fn('loadAccount')(function* (clerk: ClerkClient, userId: string) {
   const user = yield* Effect.tryPromise({
     try: () => clerk.users.getUser(userId),
@@ -84,11 +95,7 @@ export const IdentityLive = Layer.effect(Identity)(
   Effect.gen(function* () {
     const secret = yield* Config.option(Config.Redacted('CLERK_SECRET_KEY'));
     const publishableKey = yield* Config.String('CLERK_PUBLISHABLE_KEY').pipe(Config.withDefault(''));
-    const parties = yield* Config.String('CLERK_AUTHORIZED_PARTIES').pipe(Config.withDefault('http://localhost:4200'));
-    const authorizedParties = parties
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
+    const parties = yield* authorizedParties;
     const clerk =
       Option.isSome(secret) && publishableKey.trim()
         ? createClerkClient({ secretKey: Redacted.value(secret.value), publishableKey: publishableKey.trim() })
@@ -97,17 +104,14 @@ export const IdentityLive = Layer.effect(Identity)(
       authenticate: Effect.fn('identity.authenticate')(function* (authorization: string | undefined) {
         if (!authorization?.startsWith('Bearer '))
           return yield* new SignInRequired({ message: 'Sign in to manage workspaces.' });
-        if (!clerk || authorizedParties.length === 0)
+        if (!clerk || parties.length === 0)
           return yield* new IdentityUnavailable({ message: 'Workspace sign-in is not configured on the server.' });
         const state = yield* Effect.tryPromise({
           try: () =>
-            clerk.authenticateRequest(
-              new Request(`${authorizedParties[0]}/api/workspaces`, { headers: { authorization } }),
-              {
-                authorizedParties,
-                acceptsToken: 'session_token',
-              },
-            ),
+            clerk.authenticateRequest(new Request(`${parties[0]}/api/workspaces`, { headers: { authorization } }), {
+              authorizedParties: parties,
+              acceptsToken: 'session_token',
+            }),
           catch: () => new SignInRequired({ message: 'Your session could not be verified. Please sign in again.' }),
         });
         const auth = state.toAuth();

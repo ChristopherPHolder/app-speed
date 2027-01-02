@@ -7,7 +7,34 @@ import { Config, Context, Effect, Layer, Schedule } from 'effect';
 import { QueryError } from './db';
 import { schema } from './sqlite-schema';
 
-const schemaVersion = 6;
+const schemaVersion = 7;
+const cronAuditTables = [
+  `CREATE TABLE IF NOT EXISTS cron_audits (
+    id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL,
+    template_id TEXT NOT NULL REFERENCES audit_templates(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    created_by TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'portal', client_id TEXT, client_name TEXT,
+    interval_hours INTEGER NOT NULL, samples INTEGER NOT NULL, pause_after_failures INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE', pause_reason TEXT, consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    next_due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER)`,
+  'CREATE INDEX IF NOT EXISTS cron_audits_due_idx ON cron_audits(status, next_due_at)',
+  'CREATE INDEX IF NOT EXISTS cron_audits_project_idx ON cron_audits(project_id, created_at, id)',
+  `CREATE TABLE IF NOT EXISTS cron_audit_checks (
+    id TEXT PRIMARY KEY NOT NULL,
+    cron_audit_id TEXT NOT NULL REFERENCES cron_audits(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    template_id TEXT NOT NULL REFERENCES audit_templates(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    samples INTEGER NOT NULL, due_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'RUNNING',
+    representative_run_id TEXT, lighthouse_version TEXT, chrome_version TEXT,
+    started_at INTEGER NOT NULL, completed_at INTEGER)`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS cron_audit_checks_due_key ON cron_audit_checks(cron_audit_id, due_at)',
+  "CREATE UNIQUE INDEX IF NOT EXISTS cron_audit_checks_running_key ON cron_audit_checks(cron_audit_id) WHERE status = 'RUNNING'",
+  `CREATE TABLE IF NOT EXISTS cron_audit_metrics (
+    check_id TEXT NOT NULL REFERENCES cron_audit_checks(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    step_index INTEGER NOT NULL, step_name TEXT NOT NULL, step_type TEXT NOT NULL, metric TEXT NOT NULL,
+    median REAL NOT NULL, min REAL NOT NULL, max REAL NOT NULL, sample_count INTEGER NOT NULL,
+    PRIMARY KEY (check_id, step_index, metric))`,
+];
+const cronSampleIndex =
+  'CREATE UNIQUE INDEX IF NOT EXISTS audit_runs_cron_sample_key ON audit_runs(cron_check_id, sample_number)';
 /** Statements that upgrade a database from the indexed version to the next one. */
 const upgrades: Record<number, ReadonlyArray<string>> = {
   1: [
@@ -31,6 +58,13 @@ const upgrades: Record<number, ReadonlyArray<string>> = {
     'ALTER TABLE user_flow_audit_results_next RENAME TO user_flow_audit_results',
   ],
   5: ['ALTER TABLE audit_runs ADD COLUMN created_by TEXT', 'ALTER TABLE audit_runs ADD COLUMN share_token TEXT'],
+  6: [
+    ...cronAuditTables,
+    `ALTER TABLE audit_runs ADD COLUMN cron_check_id TEXT
+      REFERENCES cron_audit_checks(id) ON DELETE RESTRICT ON UPDATE CASCADE`,
+    'ALTER TABLE audit_runs ADD COLUMN sample_number INTEGER',
+    cronSampleIndex,
+  ],
 };
 
 export class SqliteDbClient extends Context.Service<
@@ -94,7 +128,9 @@ export class SqliteDbClient extends Context.Service<
             created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER,
             duration_ms INTEGER, project_id TEXT,
             source TEXT NOT NULL DEFAULT 'portal' CHECK(source IN ('portal','mcp')), client_id TEXT, client_name TEXT,
-            created_by TEXT, share_token TEXT);
+            created_by TEXT, share_token TEXT,
+            cron_check_id TEXT REFERENCES cron_audit_checks(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+            sample_number INTEGER);
           CREATE INDEX IF NOT EXISTS audit_runs_project_history_idx ON audit_runs(project_id, created_at, id);
           CREATE INDEX IF NOT EXISTS audit_runs_scheduled_queue_idx ON audit_runs(status, created_at, id);
           CREATE TABLE IF NOT EXISTS audit_results (
@@ -107,6 +143,7 @@ export class SqliteDbClient extends Context.Service<
             result_id TEXT PRIMARY KEY NOT NULL REFERENCES audit_results(id) ON DELETE CASCADE ON UPDATE CASCADE,
             flow_result_record_key TEXT, report_html_record_key TEXT, results TEXT);
           CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+          ${[...cronAuditTables, cronSampleIndex].join(';\n')};
           PRAGMA user_version = ${schemaVersion};
           COMMIT;
         `);

@@ -19,6 +19,7 @@ Both endpoints are ordered by `createdAt desc, id desc` and accept:
 - `limit` (optional): integer in `[1, 100]`, default `25`
 - `cursor` (optional): opaque cursor returned by the previous page
 - `status` (optional): comma-separated values from `SCHEDULED|IN_PROGRESS|COMPLETE`
+- `cron` (optional): `include` adds the runs of Cron Audits, which are left out otherwise
 
 ## Success Response
 
@@ -36,7 +37,8 @@ Both endpoints are ordered by `createdAt desc, id desc` and accept:
       "createdAt": "2026-03-03T10:00:00.000Z",
       "startedAt": null,
       "completedAt": null,
-      "durationMs": null
+      "durationMs": null,
+      "cronAuditId": null
     }
   ],
   "nextCursor": "opaque-cursor-or-null",
@@ -45,7 +47,7 @@ Both endpoints are ordered by `createdAt desc, id desc` and accept:
 ```
 
 `measurementTypes` has one entry, `lighthouse` or `trace`, which is derived from the steps when the audit is scheduled.
-Older audits can have both.
+Older audits can have both. `cronAuditId` is set for a run of a Cron Audit.
 
 ## Error Response
 

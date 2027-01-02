@@ -6,6 +6,7 @@
   "tags": ["type:app", "scope:shared", "runtime:web", "app:design-system"],
   "implicitDependencies": [
     "ui",
+    "audit-core-feature-cron",
     "audit-core-feature-history",
     "audit-core-portal-ui",
     "audit-user-flow-feature-builder",

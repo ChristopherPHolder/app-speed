@@ -55,8 +55,15 @@ results, reports, and progress. Public View contains only unowned audits, includ
 See [ADR-0006](docs/adr/ADR-0006-project-audit-isolation.md) for scope propagation and deletion retention.
 Runs record the account that created them. That member and workspace admins can share a project audit with a **share
 link**, which shows its results to anyone who has the link, without an account, until sharing stops. See [ADR-0011](docs/adr/ADR-0011-audit-share-links.md).
-Claiming and Cron Audits remain later stages. Avoid showing example workspaces
+Claiming remains a later stage. Avoid showing example workspaces
 or projects as if they were persisted, authorized data.
+
+## Cron Audits
+
+A **Cron Audit** repeats the journey of one audit every N hours and belongs to one project. Each scheduled execution is a
+**check**, which is one point on the chart. A check consists of 1, 3, 5 or 7 **samples**, which are normal audit runs, and
+its value is the median of each metric. A Cron Audit pauses itself after several failed checks in a row. The run status
+`SCHEDULED` means queued and has nothing to do with this recurrence. See [ADR-0012](docs/adr/ADR-0012-cron-audits.md).
 
 ## AI clients (MCP)
 
@@ -66,6 +73,9 @@ acts as that account through a Clerk OAuth token. It has exactly the account's w
 access, checked on every call, and Public View when no project is given. An **MCP client** is not an account and
 has no permissions of its own. Audits it schedules record the client (for example "via ChatGPT") for
 attribution. See [ADR-0007](docs/adr/ADR-0007-mcp-server.md).
+
+A **browser agent** uses the same tools through the signed-in portal (WebMCP). Whatever a person can do in the portal, an
+agent can do with the same permissions. See [ADR-0013](docs/adr/ADR-0013-agent-parity.md).
 
 ## Related issue and terminology changes
 
@@ -83,7 +93,8 @@ above:
   enforcing ownership. The initial management policy is specified in ADR-0005.
 
 The newer model takes precedence where terminology or ownership differs. The remaining guest-claiming,
-durable execution, and recurrence requirements in #222 still need review when their stages are implemented.
+and durable execution requirements in #222 still need review when their stages are implemented. Recurrence is
+specified in [#316](https://github.com/ChristopherPHolder/app-speed/issues/316), which replaces that part of #222.
 
 ## Architecture
 

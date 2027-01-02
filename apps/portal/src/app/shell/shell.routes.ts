@@ -80,6 +80,11 @@ export const shellRoutes: Route[] = [
             data: { auditHistory: { endpoint: '/api/audits/user-flow/history', resultRoute } },
           },
           {
+            path: 'cron',
+            loadChildren: () => import('@app-speed/audit/core/feature-cron').then((m) => m.cronAuditRoutes),
+            data: { auditRoute: resultRoute },
+          },
+          {
             path: 'user-flow',
             loadChildren: () => import('@app-speed/audit/user-flow/feature-builder').then((m) => m.auditBuilderRoutes),
           },

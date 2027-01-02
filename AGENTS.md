@@ -33,6 +33,13 @@
 - The Storybook in `apps/design-system` (Foundations, Material, Components) is the reference; read the relevant page before building or changing UI, and add or update stories with the change.
 - `@nx/workspace-no-hardcoded-colors` reports literal colours in component styles. Disable it only for artwork or canvas exports, with a comment explaining why.
 
+## Agent Parity
+- Everything a person can do in the portal, an agent can do through the MCP server and through WebMCP, with the same
+  permissions. Add the MCP tools in the same PR as the feature. See `docs/adr/ADR-0013-agent-parity.md`.
+- The portal registers the tools of the MCP server in the browser, so a tool is never written twice. Pages that show
+  data an agent can change call `onAgentChange` from `@app-speed/audit/core/portal-ui`.
+- `apps/api/src/mcp/mcp.spec.ts` fails for an API endpoint that names neither its tool nor the reason why it has none.
+
 ## Angular Agent Guidance
 - This workspace expects the Codex skills `angular-developer` and `angular-new-app` from `angular/skills` to be available locally.
 - Use `angular-developer` for Angular work in `apps/portal`, `libs/ui/**`, and Angular libraries under `libs/audit/**`.

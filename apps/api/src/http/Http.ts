@@ -4,7 +4,12 @@ import { NodeHttpServer } from '@effect/platform-node';
 import { Config, Effect, Layer } from 'effect';
 import { createServer } from 'node:http';
 
-import { AuditGroupLive, HealthGroupLive, RunnerGroupLive } from '@app-speed/audit/core/api-runtime';
+import {
+  AuditGroupLive,
+  CronAuditGroupLive,
+  HealthGroupLive,
+  RunnerGroupLive,
+} from '@app-speed/audit/core/api-runtime';
 import { UserFlowAuditGroupLive } from '@app-speed/audit/user-flow/api-runtime';
 
 import { WorkspaceGroupLive } from '@app-speed/workspace/api-runtime';
@@ -17,7 +22,14 @@ const NoStore = HttpRouter.middleware((httpEffect) =>
 );
 
 const ApiLive = HttpApiBuilder.layer(Api).pipe(
-  Layer.provide([WorkspaceGroupLive, HealthGroupLive, AuditGroupLive, RunnerGroupLive, UserFlowAuditGroupLive]),
+  Layer.provide([
+    WorkspaceGroupLive,
+    HealthGroupLive,
+    AuditGroupLive,
+    CronAuditGroupLive,
+    RunnerGroupLive,
+    UserFlowAuditGroupLive,
+  ]),
   Layer.provide(NoStore.layer),
 );
 

@@ -318,6 +318,8 @@ export class AuditHistoryTableComponent {
   @Output() searchChanged = new EventEmitter<string>();
   @Output() outcomeChanged = new EventEmitter<AuditResultStatus | null>();
   @Output() measurementTypeChanged = new EventEmitter<string | null>();
+  @Input() includeCronAudits = false;
+  @Output() includeCronAuditsChanged = new EventEmitter<boolean>();
   @Input() loading = false;
   @Input() errorMessage: string | null = null;
   @Input() activeStatuses: ReadonlyArray<AuditRunStatus> = [...DEFAULT_AUDIT_RUN_FILTER];
@@ -365,6 +367,10 @@ export class AuditHistoryTableComponent {
     if (!change.isUserInput) return;
     if (!change.selected && this.activeStatuses.length === 1) change.source.select();
     else this.statusToggled.emit(status);
+  }
+
+  toggleCronAudits(change: MatChipSelectionChange) {
+    if (change.isUserInput) this.includeCronAuditsChanged.emit(change.selected);
   }
 
   /** What the audit records. Runs from an older API don't list it, so those show their kind. */

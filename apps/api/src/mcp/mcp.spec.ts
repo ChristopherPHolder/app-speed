@@ -6,6 +6,7 @@ import { ConfigProvider, Effect, Layer, ManagedRuntime, Schema } from 'effect';
 import { HttpRouter } from 'effect/http';
 import { NodeHttpServer } from '@effect/platform-node';
 import { Identity, SignInRequired } from '@app-speed/platform/identity';
+import { WorkspaceActionSchema } from '@app-speed/workspace/domain';
 import { WorkspaceStore, makeWorkspaceSql, runWorkspaceTransaction } from '@app-speed/workspace/api-runtime';
 import { RunnerLifecycle } from '@app-speed/audit/core/api-runtime';
 import {
@@ -15,6 +16,7 @@ import {
   SqliteAuditRepoLive,
   SqliteAuditHistoryRepoLive,
   SqliteRecordPersistenceLive,
+  SqliteCronAuditRepoLive,
 } from '@app-speed/audit/core/persistence';
 import {
   SqliteUserFlowAuditRepoLive,
@@ -23,6 +25,9 @@ import {
   UserFlowAuditScheduler,
 } from '@app-speed/audit/user-flow/persistence';
 
+import { InstalledAuditFeaturesLive } from '../http/InstalledAuditFeatures';
+import { Api } from '../http/Api';
+import { mcpRequest, readMcpResponse } from '../testing/mcp';
 import { McpLive } from './Mcp';
 
 const workspaceA = '00000000-0000-4000-8000-000000000001';
@@ -44,11 +49,64 @@ const clients: Record<string, string> = {
   ungranted: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
 };
 
-const base = Layer.provideMerge(SqliteRecordPersistenceLive, SqliteDbClient.live);
+/** The tool that does what an endpoint does. Each action of a workspace counts as an endpoint. */
+const agentTools: Record<string, string> = {
+  'workspaces.overview': 'get_workspaces',
+  'workspaces.action.createWorkspace': 'create_workspace',
+  'workspaces.action.renameWorkspace': 'rename_workspace',
+  'workspaces.action.setWorkspaceLogo': 'set_workspace_logo',
+  'workspaces.action.deleteWorkspace': 'delete_workspace',
+  'workspaces.action.inviteMember': 'invite_member',
+  'workspaces.action.revokeInvitation': 'revoke_invitation',
+  'workspaces.action.acceptInvitation': 'accept_invitation',
+  'workspaces.action.declineInvitation': 'decline_invitation',
+  'workspaces.action.setRole': 'set_member_role',
+  'workspaces.action.removeMember': 'remove_member',
+  'workspaces.action.leaveWorkspace': 'leave_workspace',
+  'workspaces.action.createProject': 'create_project',
+  'workspaces.action.renameProject': 'rename_project',
+  'workspaces.action.deleteProject': 'delete_project',
+  'workspaces.action.grantProjectAccess': 'grant_project_access',
+  'workspaces.action.revokeProjectAccess': 'revoke_project_access',
+  'audit.history': 'list_audits',
+  'cronAudit.listCronAudits': 'list_cron_audits',
+  'cronAudit.createCronAudit': 'create_cron_audit',
+  'cronAudit.getCronAudit': 'get_cron_audit',
+  'cronAudit.updateCronAudit': 'update_cron_audit',
+  'cronAudit.deleteCronAudit': 'delete_cron_audit',
+  'cronAudit.pauseCronAudit': 'pause_cron_audit',
+  'cronAudit.resumeCronAudit': 'resume_cron_audit',
+  'cronAudit.getCronAuditSeries': 'get_cron_audit_series',
+  'cronAudit.listCronAuditChecks': 'get_cron_audit',
+  'userFlowAudit.history': 'list_audits',
+  'userFlowAudit.scheduleUserFlowAudit': 'schedule_user_flow_audit',
+  'userFlowAudit.findUserFlowAuditById': 'get_user_flow_audit',
+  'userFlowAudit.summaryById': 'get_audit_status',
+  'userFlowAudit.watchById': 'get_audit_status',
+  'userFlowAudit.resultById': 'get_user_flow_audit_result',
+  'userFlowAudit.shareById': 'share_user_flow_audit',
+  'userFlowAudit.unshareById': 'stop_sharing_user_flow_audit',
+};
+/** Endpoints that are not for agents, with the reason. */
+const withoutTool: Record<string, string> = {
+  'userFlowAudit.reportById': 'A page for people. get_user_flow_audit_result returns its values and its link.',
+  'userFlowAudit.traceByFile': 'A file of many megabytes for people. get_user_flow_audit_result lists and links it.',
+  'health.get': 'Checked by the load balancer.',
+  'runner.claim': 'Used by the runner with its own credential.',
+  'runner.complete': 'Used by the runner with its own credential.',
+  'runner.storeFile': 'Used by the runner with its own credential.',
+  'runner.heartbeat': 'Used by the runner with its own credential.',
+  'runner.shutdown': 'Used by the runner with its own credential.',
+};
+
+const base = Layer.provideMerge(
+  Layer.mergeAll(SqliteRecordPersistenceLive, SqliteCronAuditRepoLive),
+  SqliteDbClient.live,
+);
 const repos = Layer.provideMerge(SqliteAuditHistoryRepoLive, Layer.provideMerge(SqliteAuditRepoLive, base));
 const persistence = Layer.provideMerge(
-  SqliteUserFlowAuditRepoLive,
-  Layer.provideMerge(SqliteUserFlowAuditSchedulerLive, repos),
+  InstalledAuditFeaturesLive,
+  Layer.provideMerge(SqliteUserFlowAuditRepoLive, Layer.provideMerge(SqliteUserFlowAuditSchedulerLive, repos)),
 );
 
 type ToolResult = {
@@ -175,6 +233,7 @@ describe('App Speed MCP server', () => {
         MCP_RESOURCE_URL: resource,
         CLERK_PUBLISHABLE_KEY: `pk_live_${Buffer.from('clerk.appspeed.dev$').toString('base64').replace(/=+$/, '')}`,
         PORTAL_URL: 'https://appspeed.dev',
+        CLERK_AUTHORIZED_PARTIES: 'https://appspeed.dev',
       }),
     );
     runtime = ManagedRuntime.make(persistence.pipe(Layer.provide(config)));
@@ -186,7 +245,10 @@ describe('App Speed MCP server', () => {
         ),
         Layer.provide(
           Layer.succeed(Identity, {
-            authenticate: () => Effect.fail(new SignInRequired({ message: 'Portal sessions are not accepted' })),
+            authenticate: (authorization) =>
+              authorization === 'Bearer portal-session'
+                ? Effect.succeed({ id: 'member', email: 'member@example.com', name: 'member', imageUrl: '' })
+                : Effect.fail(new SignInRequired({ message: 'Your session has expired.' })),
             authenticateAgent: (authorization, audience) => {
               const account = authorization?.replace('Bearer ', '') ?? '';
               return audience === resource && clients[account]
@@ -232,12 +294,16 @@ describe('App Speed MCP server', () => {
     expect([...byName.keys()].sort()).toEqual(
       [
         'accept_invitation',
+        'create_cron_audit',
         'create_project',
         'create_workspace',
         'decline_invitation',
+        'delete_cron_audit',
         'delete_project',
         'delete_workspace',
         'get_audit_status',
+        'get_cron_audit',
+        'get_cron_audit_series',
         'get_user_flow_audit',
         'get_user_flow_audit_result',
         'get_workspaces',
@@ -245,9 +311,12 @@ describe('App Speed MCP server', () => {
         'invite_member',
         'leave_workspace',
         'list_audits',
+        'list_cron_audits',
+        'pause_cron_audit',
         'remove_member',
         'rename_project',
         'rename_workspace',
+        'resume_cron_audit',
         'revoke_invitation',
         'revoke_project_access',
         'schedule_user_flow_audit',
@@ -255,6 +324,7 @@ describe('App Speed MCP server', () => {
         'set_workspace_logo',
         'share_user_flow_audit',
         'stop_sharing_user_flow_audit',
+        'update_cron_audit',
       ].sort(),
     );
     for (const annotations of byName.values()) expect(annotations.title).toBeTruthy();
@@ -266,10 +336,25 @@ describe('App Speed MCP server', () => {
       'remove_member',
       'leave_workspace',
       'stop_sharing_user_flow_audit',
+      'delete_cron_audit',
     ])
       expect(byName.get(name)).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-    for (const name of ['schedule_user_flow_audit', 'share_user_flow_audit'])
+    for (const name of ['schedule_user_flow_audit', 'share_user_flow_audit', 'create_cron_audit'])
       expect(byName.get(name)).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
+  });
+
+  it('offers agents everything that the API offers people', async () => {
+    const { tools } = Schema.decodeUnknownSync(Tools)(await rpc('member', 'tools/list', {}));
+    const endpoints = Object.values(Api.groups).flatMap((group) =>
+      Object.keys(group.endpoints).map((endpoint) => `${group.identifier}.${endpoint}`),
+    );
+    const actions = WorkspaceActionSchema.members.map(({ fields }) => `workspaces.action.${fields.action.literal}`);
+    const required = [...endpoints.filter((endpoint) => endpoint !== 'workspaces.action'), ...actions];
+    // A new endpoint needs a tool in the same change. See docs/adr/ADR-0013-agent-parity.md.
+    expect(required.sort()).toEqual([...Object.keys(agentTools), ...Object.keys(withoutTool)].sort());
+    expect(Object.values(agentTools).filter((tool) => !tools.some(({ name }) => name === tool))).toEqual([]);
+    const reachable = new Set(Object.values(agentTools));
+    expect(tools.map(({ name }) => name).filter((name) => !reachable.has(name))).toEqual([]);
   });
 
   it('lists only the workspaces of the connected account', async () => {
@@ -673,5 +758,36 @@ describe('App Speed MCP server', () => {
       }),
     );
     expect(await ok('admin', 'get_user_flow_audit', { auditId })).toMatchObject({ audit: mixed });
+  });
+
+  describe('for the portal', () => {
+    const portal = 'https://appspeed.dev/api/mcp';
+    const origin = { Origin: 'https://appspeed.dev' };
+    const listTools = async (request: Request) => {
+      const response = await app.handler(request);
+      expect(response.status).toBe(200);
+      return Schema.decodeUnknownSync(Tools)((await readMcpResponse(response)).result).tools.map(({ name }) => name);
+    };
+
+    it('offers browser agents the same tools, once each', async () => {
+      const inBrowser = await listTools(mcpRequest(portal, 'portal-session', 'tools/list', {}, origin));
+      expect(inBrowser).toEqual(await listTools(mcpRequest(resource, 'member', 'tools/list')));
+      expect(new Set(inBrowser).size).toBe(inBrowser.length);
+    });
+
+    it('accepts sessions and no OAuth tokens, while the public endpoint does the opposite', async () => {
+      for (const token of [undefined, 'member', 'admin']) {
+        const response = await app.handler(mcpRequest(portal, token, 'tools/list', {}, origin));
+        expect(response.status).toBe(401);
+        // Nothing invites an OAuth client to connect here.
+        expect(response.headers.get('www-authenticate')).toBeNull();
+      }
+      expect((await app.handler(mcpRequest(resource, 'portal-session', 'tools/list'))).status).toBe(401);
+    });
+
+    it('answers only pages of the portal', async () => {
+      const foreign = { Origin: 'https://example.com' };
+      expect((await app.handler(mcpRequest(portal, 'portal-session', 'tools/list', {}, foreign))).status).toBe(403);
+    });
   });
 });

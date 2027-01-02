@@ -1,6 +1,6 @@
 import { Context, Effect } from 'effect';
 
-import type { AuditKind } from '@app-speed/audit/core/domain';
+import type { AuditKind, RunMetrics } from '@app-speed/audit/core/domain';
 import type { AuditRunId, AuditTemplateId, QueryError } from '@app-speed/audit/core/persistence';
 
 export class InstalledAuditFeatures extends Context.Service<
@@ -13,5 +13,7 @@ export class InstalledAuditFeatures extends Context.Service<
       result: unknown,
       durationMs: number,
     ) => Effect.Effect<void, QueryError>;
+    /** The values of a successful run that repeated audits chart. */
+    getMetrics: (kind: AuditKind, id: AuditRunId) => Effect.Effect<RunMetrics, QueryError>;
   }
 >()('InstalledAuditFeatures') {}

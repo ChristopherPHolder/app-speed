@@ -40,11 +40,11 @@ export interface AuditAccess {
 }
 
 /**
- * Whether the caller may create and end the share link of `run`, a run in the scope of `access`: workspace admins and
- * whoever created the audit do. Public audits (`null`) are open to everyone and have no link of their own.
+ * Whether the caller may manage what is in the scope of `access`, such as the share link of an audit or a Cron Audit:
+ * workspace admins and whoever created it do. In Public View (`null`) there is nothing to manage.
  */
-export const canManageShareLink = (run: Pick<AuditRunRecord, 'createdBy'>, access: AuditAccess | null) =>
-  access !== null && (access.role === 'admin' || run.createdBy === access.accountId);
+export const canManage = (owned: { readonly createdBy: string | null }, access: AuditAccess | null) =>
+  access !== null && (access.role === 'admin' || owned.createdBy === access.accountId);
 
 /**
  * The project of a request and the account that uses it, or `null` for Public View. A project selection is only a

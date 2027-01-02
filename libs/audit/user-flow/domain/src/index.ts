@@ -40,3 +40,4 @@ export type {
 } from './lib/runtime/measurement';
 export { summarizeFlowResult, summarizeResults, UserFlowResultSummarySchema } from './lib/runtime/summary';
 export type { UserFlowResultSummary } from './lib/runtime/summary';
+export { stepMetrics } from './lib/runtime/step-metrics';

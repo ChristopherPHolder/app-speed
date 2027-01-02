@@ -12,6 +12,8 @@ export class AuditHistoryRepo extends Context.Service<
       search?: string | null;
       outcome?: 'SUCCESS' | 'FAILURE' | null;
       measurementType?: string | null;
+      /** Also lists the samples of Cron Audits, which are left out by default. */
+      includeCronAudits?: boolean;
       limit: number;
       cursor: AuditRunListCursor | null;
       status: ReadonlyArray<AuditStatus> | null;

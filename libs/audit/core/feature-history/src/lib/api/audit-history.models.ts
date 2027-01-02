@@ -10,6 +10,8 @@ export interface AuditRunSummary {
   /** `mcp` when an AI client scheduled the audit; absent from older API responses. */
   source?: 'portal' | 'mcp';
   clientName?: string | null;
+  /** Set for a run of a Cron Audit; absent from older API responses. */
+  cronAuditId?: string | null;
   status: AuditRunStatus;
   resultStatus: AuditResultStatus | null;
   queuePosition: number | null;
@@ -29,6 +31,7 @@ export interface ListAuditHistoryParams {
   search?: string;
   outcome?: AuditResultStatus;
   measurementType?: string;
+  includeCronAudits?: boolean;
   limit?: number;
   cursor?: string | null;
   status?: ReadonlyArray<AuditRunStatus>;

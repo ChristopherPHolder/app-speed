@@ -18,6 +18,7 @@ it.effect('normalizes search and passes outcome and measurement type to the pagi
           status: null,
           kind: 'user-flow',
           projectId: null,
+          includeCronAudits: false,
         });
         return Effect.succeed({ items: [], nextCursor: null });
       },

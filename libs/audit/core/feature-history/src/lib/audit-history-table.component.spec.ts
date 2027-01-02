@@ -12,6 +12,7 @@ import { AuditHistoryTableComponent } from './components/audit-history-table.com
       [runs]="runs()"
       (runSelected)="onRunSelected($event)"
       (measurementTypeChanged)="onMeasurementType($event)"
+      (includeCronAuditsChanged)="onIncludeCronAudits($event)"
     />
   `,
 })
@@ -33,6 +34,7 @@ class TestHostComponent {
 
   onRunSelected = vi.fn();
   onMeasurementType = vi.fn();
+  onIncludeCronAudits = vi.fn();
 }
 
 describe('AuditHistoryTableComponent', () => {
@@ -84,6 +86,17 @@ describe('AuditHistoryTableComponent', () => {
     expect(chips[0].getAttribute('aria-selected')).toBe('true');
     chips[2].click();
     expect(host.onMeasurementType).toHaveBeenCalledExactlyOnceWith('trace');
+  });
+
+  it('marks the runs of Cron Audits and offers to include them', async () => {
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.cron-badge')).toBeNull();
+    host.runs.set([{ ...host.runs()[0], cronAuditId: 'cron-1' }]);
+    fixture.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+    expect(element.querySelector('.cron-badge')?.textContent).toContain('Cron Audit');
+    element.querySelector<HTMLButtonElement>('[aria-label="Runs of Cron Audits"] button')?.click();
+    expect(host.onIncludeCronAudits).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('expands run details without navigating, then collapses them', async () => {

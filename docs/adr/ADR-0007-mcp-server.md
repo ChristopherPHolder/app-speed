@@ -43,6 +43,9 @@ runs. Workspace actions record the client on their tracing span only.
 (`.claude-plugin/marketplace.json`) with an `app-speed` plugin that bundles the server and a performance-audit
 skill.
 
+**Portal.** [ADR-0013](ADR-0013-agent-parity.md) adds `/api/mcp`, which serves the same tools to portal sessions, and
+requires a tool for everything a person can do.
+
 ## Consequences
 
 - `/mcp` and `/.well-known/oauth-protected-resource*` must be routed to the API, and Clerk must be configured

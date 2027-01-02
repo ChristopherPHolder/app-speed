@@ -65,6 +65,8 @@ const AuditRunSummaryRecordSchema = Schema.Struct({
   kind: AuditKindSchema,
   title: Schema.NonEmptyString,
   measurementTypes: Schema.Array(Schema.String),
+  /** The Cron Audit that this run is a sample of. */
+  cronAuditId: Schema.NullOr(Schema.String),
   source: AuditSourceSchema,
   clientName: Schema.NullOr(Schema.String),
   status: AuditStatusSchema,
@@ -144,6 +146,7 @@ export const decodeAuditRunSummaryRecord = (run: {
   kind: string;
   title: string;
   measurementTypes: ReadonlyArray<string>;
+  cronAuditId: string | null;
   source?: string | null;
   clientName?: string | null;
   status: AuditStatus;
@@ -159,6 +162,7 @@ export const decodeAuditRunSummaryRecord = (run: {
     kind: run.kind,
     title: run.title,
     measurementTypes: run.measurementTypes,
+    cronAuditId: run.cronAuditId,
     source: run.source ?? 'portal',
     clientName: run.clientName ?? null,
     status: run.status,
