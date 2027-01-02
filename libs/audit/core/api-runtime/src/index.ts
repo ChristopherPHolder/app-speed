@@ -20,3 +20,4 @@ export { RunnerLifecycle, RunnerLifecycleLive } from './lib/runner/RunnerLifecyc
 export { RunnerManager } from './lib/runner/RunnerManager';
 export { RunnerRegistry, RunnerRegistryLive } from './lib/runner/RunnerRegistry';
 export { InstalledAuditFeatures } from './lib/runner/InstalledAuditFeatures';
+export { CronAuditDispatcherLive } from './lib/cron/CronAuditDispatcher';

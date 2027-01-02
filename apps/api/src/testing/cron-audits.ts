@@ -31,7 +31,7 @@ export interface CronDatabase {
   readonly close: () => Promise<void>;
 }
 
-const openPostgres = async (): Promise<CronDatabase> => {
+export const openPostgres = async () => {
   const client = new PGlite();
   for (const file of (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort())
     await client.exec(await readFile(new URL(file, migrations), 'utf8'));
@@ -52,7 +52,8 @@ const openPostgres = async (): Promise<CronDatabase> => {
   );
   return {
     services,
-    addTemplate: (id, title) =>
+    postgres: db,
+    addTemplate: (id: string, title: string) =>
       client.query("INSERT INTO audit_templates(id,kind,title) VALUES ($1,'user-flow',$2)", [id, title]),
     close: async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void));

@@ -35,6 +35,13 @@ export interface MetricValue extends CronStep {
   readonly value: number;
 }
 
+/** What one audit run measured, and with which tools. */
+export interface RunMetrics {
+  readonly values: ReadonlyArray<MetricValue>;
+  readonly lighthouseVersion: string | null;
+  readonly chromeVersion: string | null;
+}
+
 export interface MetricSummary extends CronStep {
   readonly metric: CronMetric;
   readonly median: number;
