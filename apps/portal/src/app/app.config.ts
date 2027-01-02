@@ -4,6 +4,7 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 import { provideStore } from '@ngrx/store';
 import { auditScopeInterceptor, AuditScopeRouteReuseStrategy } from './workspace/audit-scope';
 import { shellRoutes } from './shell/shell.routes';
+import { provideAgentTools } from './webmcp/provide-agent-tools';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -12,5 +13,6 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withFetch(), withInterceptors([auditScopeInterceptor])),
     { provide: RouteReuseStrategy, useClass: AuditScopeRouteReuseStrategy },
     provideStore({}),
+    provideAgentTools(),
   ],
 };

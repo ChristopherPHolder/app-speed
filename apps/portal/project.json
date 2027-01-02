@@ -20,6 +20,9 @@
         "^production",
         {
           "env": "CLERK_PUBLISHABLE_KEY"
+        },
+        {
+          "env": "PORTAL_WEBMCP_ORIGIN_TRIAL_TOKEN"
         }
       ],
       "defaultConfiguration": "production",
