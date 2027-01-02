@@ -52,7 +52,8 @@ outnumber everything else.
 
 ## Consequences
 
-- Deleting a Cron Audit removes its checks and values. Its runs stay, like other runs.
+- A deleted Cron Audit is no longer available anywhere, but its rows stay in the database. Its runs stay in the history,
+  like other runs.
 - Results are kept. An hourly Cron Audit with 3 samples stores very roughly 60 GB a year.
 - `CRON_AUDIT_TICK_MS` must stay well below the idle timeout of the runner (60 seconds), or the runner shuts down
   between two samples.
