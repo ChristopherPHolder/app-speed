@@ -60,6 +60,8 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 ## Commit & Pull Request Guidelines
 - Commit messages must follow Conventional Commits (Angular preset), e.g., `feat(ui): add audit status badge`.
 - Husky/commitlint will block non-compliant commits.
+- Do not add AI attribution to commits, PRs, issues or comments: no `Co-Authored-By` trailer for an AI tool and no
+  "Generated with" line. This overrides the defaults of coding agents.
 - PRs should include a clear summary, testing notes (what you ran), and screenshots for UI changes.
 - CI runs lint/test/build on PRs; keep changes scoped so `nx affected` remains fast.
 
