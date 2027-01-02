@@ -13,7 +13,7 @@ import { MULTIPLE_SOFT_NAVIGATIONS_WARNING } from '@push-based/lighthouse-soft-n
 import { NO_SOFT_NAVIGATION_MESSAGE, runPuppeteerReplay } from '@app-speed/audit/core/runner';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UserflowRunnerStepSchema } from '@app-speed/audit/user-flow/domain';
-import { UserFlowRunnerExtension } from '../src/lib/audit/runner-extension';
+import { LighthouseRunnerExtension } from '../src/lib/audit/lighthouse-extension';
 
 const server = createServer((request, response) => {
   if (request.url === '/slow-content') {
@@ -80,12 +80,7 @@ async function createFlow(
   return new ExperimentalUserFlow(flow, plan);
 }
 
-const createExtension = (page: Page, flow: ExperimentalUserFlow) =>
-  new UserFlowRunnerExtension(browser, page, {
-    flow,
-    traces: { start: async () => undefined, stop: async () => undefined },
-    restoreThrottling: async () => undefined,
-  });
+const createExtension = (page: Page, flow: ExperimentalUserFlow) => new LighthouseRunnerExtension(browser, page, flow);
 
 describe('Lighthouse navigation experiment in Chrome', () => {
   it('measures a soft navigation through the replay start/end navigation steps', async () => {

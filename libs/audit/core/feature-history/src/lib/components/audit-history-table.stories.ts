@@ -32,8 +32,8 @@ const sampleRuns: ReadonlyArray<AuditRunSummary> = [
   {
     kind: 'user-flow',
     auditId: 'audit-003',
-    measurementTypes: ['lighthouse', 'trace'],
-    title: 'Search journey regression audit',
+    measurementTypes: ['trace'],
+    title: 'Search journey trace',
     status: 'COMPLETE',
     resultStatus: 'SUCCESS',
     queuePosition: null,
@@ -65,7 +65,7 @@ type Story = StoryObj<AuditHistoryTableComponent>;
 
 export const Default: Story = {};
 
-/** Only audits with a trace, also when they record Lighthouse too. */
+/** Only audits that record traces. */
 export const TracesOnly: Story = {
   args: { runs: sampleRuns.slice(1), measurementType: 'trace', hasNextPage: false },
 };

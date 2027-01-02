@@ -1,48 +1,49 @@
 import { LIGHTHOUSE_AUDIT_STEP_TYPE } from './lighthouse-userflow/lighthouse-userflow-step-type';
+import type { MeasurementType } from './runtime/measurement';
 import { TRACE_STEP_TYPE } from './trace/trace-step';
 
 type AnyStep = { readonly type: string; readonly step?: string };
 
 const LIGHTHOUSE_STEPS: ReadonlySet<string> = new Set(Object.values(LIGHTHOUSE_AUDIT_STEP_TYPE));
-const LIGHTHOUSE_START: ReadonlySet<string> = new Set([
-  LIGHTHOUSE_AUDIT_STEP_TYPE.START_NAVIGATION,
-  LIGHTHOUSE_AUDIT_STEP_TYPE.START_TIMESPAN,
-]);
-const LIGHTHOUSE_END: ReadonlySet<string> = new Set([
-  LIGHTHOUSE_AUDIT_STEP_TYPE.END_NAVIGATION,
-  LIGHTHOUSE_AUDIT_STEP_TYPE.END_TIMESPAN,
-]);
+const TRACE_STEPS: ReadonlySet<string> = new Set(Object.values(TRACE_STEP_TYPE));
+
+const typeOfStep = ({ type, step }: AnyStep): MeasurementType | null => {
+  if (type !== 'customStep' || step === undefined) return null;
+  if (LIGHTHOUSE_STEPS.has(step)) return 'lighthouse';
+  return TRACE_STEPS.has(step) ? 'trace' : null;
+};
+
+/** What a journey measures, which its first measurement step decides, or null when it measures nothing. */
+export const measurementType = (steps: ReadonlyArray<AnyStep>): MeasurementType | null => {
+  for (const step of steps) {
+    const type = typeOfStep(step);
+    if (type !== null) return type;
+  }
+  return null;
+};
 
 /**
- * Why the measurements of a journey cannot run, or null. Chrome records one trace at a time and Lighthouse records its
- * own, so a trace overlaps neither another trace nor a Lighthouse measurement.
+ * Why the measurements of a journey cannot run, or null. An audit uses Lighthouse or records traces, because each would
+ * change what the other measures. Chrome records one trace at a time, so traces do not overlap.
  */
 export const measurementProblem = (steps: ReadonlyArray<AnyStep>): string | null => {
+  const measures = measurementType(steps);
+  if (measures === null) return 'Add an audit step or a trace';
   let trace: number | null = null;
-  let lighthouse: number | null = null;
-  let measures = false;
 
-  for (const [index, { type, step }] of steps.entries()) {
+  for (const [index, step] of steps.entries()) {
     const ordinal = index + 1;
-    if (type !== 'customStep' || step === undefined) continue;
+    const type = typeOfStep(step);
+    if (type !== null && type !== measures) return `Step ${ordinal}: Lighthouse steps and traces need separate audits`;
 
-    if (step === TRACE_STEP_TYPE.START_TRACE) {
+    if (step.step === TRACE_STEP_TYPE.START_TRACE) {
       if (trace !== null) return `Step ${ordinal}: stop the trace from step ${trace} before starting another`;
-      if (lighthouse !== null)
-        return `Step ${ordinal}: end the Lighthouse measurement from step ${lighthouse} before starting a trace`;
       trace = ordinal;
-      measures = true;
-    } else if (step === TRACE_STEP_TYPE.STOP_TRACE) {
+    } else if (step.step === TRACE_STEP_TYPE.STOP_TRACE) {
       if (trace === null) return `Step ${ordinal}: there is no trace to stop`;
       trace = null;
-    } else if (LIGHTHOUSE_STEPS.has(step)) {
-      if (trace !== null) return `Step ${ordinal}: stop the trace from step ${trace} before measuring with Lighthouse`;
-      if (LIGHTHOUSE_START.has(step)) lighthouse = ordinal;
-      if (LIGHTHOUSE_END.has(step)) lighthouse = null;
-      measures = true;
     }
   }
 
-  if (trace !== null) return `Step ${trace}: add a step that stops this trace`;
-  return measures ? null : 'Add an audit step or a trace';
+  return trace === null ? null : `Step ${trace}: add a step that stops this trace`;
 };

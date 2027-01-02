@@ -58,7 +58,7 @@ describe('AuditHistoryTableComponent', () => {
     expect(host.onRunSelected).toHaveBeenCalledExactlyOnceWith(host.runs()[0]);
   });
 
-  it('shows what each run measures', async () => {
+  it('shows what each run measures, also for older audits with both types', async () => {
     host.runs.set([
       { ...host.runs()[0], measurementTypes: ['trace'] },
       { ...host.runs()[0], auditId: 'audit-2', measurementTypes: ['lighthouse', 'trace'] },

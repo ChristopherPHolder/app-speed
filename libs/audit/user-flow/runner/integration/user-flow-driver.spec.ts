@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Throttling } from '@app-speed/audit/core/domain';
 import { BrowserSettings } from '@app-speed/audit/core/runner';
-import type { UserFlowAuditDefinition } from '@app-speed/audit/user-flow/domain';
+import type { UserFlowAuditDefinition, UserFlowResult } from '@app-speed/audit/user-flow/domain';
 
 import { UserFlowDriver } from '../src/index';
 
@@ -18,6 +18,7 @@ type TraceEvent = {
   readonly ts: number;
   readonly args: { readonly data?: { readonly url?: string; readonly requestId?: string } };
 };
+type NetworkRequest = { readonly url: string; readonly networkRequestTime: number; readonly networkEndTime: number };
 type Steps = UserFlowAuditDefinition['steps'];
 
 const SCRIPT_BYTES = 60_000;
@@ -100,19 +101,46 @@ const scriptDuration = (events: ReadonlyArray<TraceEvent>) => {
   return (finish.ts - request.ts) / 1000;
 };
 
+// 60 kB at 480 kbps takes about a second.
+const slow = { latencyMs: 100, downloadKbps: 480, uploadKbps: 480, cpuSlowdown: 2 };
+
+describe('Lighthouse audits', () => {
+  it('throttles every measurement', async () => {
+    const measured = (path: string): Steps => [
+      { type: 'customStep', step: 'startNavigation' },
+      navigate(path),
+      { type: 'customStep', step: 'endNavigation' },
+    ];
+    const { replay, results } = await run([...measured('/'), ...measured('/second')] as unknown as Steps, slow);
+    expect(Result.isSuccess(replay)).toBe(true);
+    expect(results.map(({ type }) => type)).toEqual(['lighthouse']);
+
+    const [lighthouse] = results;
+    if (lighthouse.type !== 'lighthouse') throw new Error('Missing Lighthouse result');
+    const { steps } = lighthouse.flowResult as UserFlowResult;
+    expect(steps).toHaveLength(2);
+    for (const { lhr } of steps) {
+      expect(lhr.configSettings.throttlingMethod).toBe('devtools');
+      const { items } = lhr.audits['network-requests'].details as unknown as { items: NetworkRequest[] };
+      const script = items.find(({ url }) => url.endsWith('/data.js'));
+      if (!script) throw new Error('Lighthouse did not record the script');
+      expect(script.networkEndTime - script.networkRequestTime).toBeGreaterThan(800);
+    }
+  });
+});
+
 describe('traces recorded by Chrome', () => {
-  it('records one file per trace, next to a Lighthouse result', async () => {
+  it('records one file per trace, at full speed without throttling', async () => {
     const { replay, results, traces } = await run([
       startTrace('Home'),
       navigate(),
       stopTrace,
-      { type: 'customStep', step: 'snapshot' },
       startTrace(),
       navigate('/second'),
       stopTrace,
     ]);
     expect(Result.isSuccess(replay)).toBe(true);
-    expect(results.map(({ type }) => type)).toEqual(['trace', 'trace', 'lighthouse']);
+    expect(results.map(({ type }) => type)).toEqual(['trace', 'trace']);
     expect(traces.map(({ result }) => result.name)).toEqual(['Home', 'Trace 2']);
 
     const [{ result, bytes, events }] = traces;
@@ -123,33 +151,25 @@ describe('traces recorded by Chrome', () => {
     expect(scriptDuration(events)).toBeLessThan(400);
   });
 
-  it('throttles the network, also after a Lighthouse step', async () => {
-    // 60 kB at 480 kbps takes about a second.
-    const throttling = { latencyMs: 100, downloadKbps: 480, uploadKbps: 480, cpuSlowdown: 2 };
-    const { replay, results, traces } = await run(
+  it('throttles the network of every trace', async () => {
+    const { replay, traces } = await run(
       [
         startTrace(),
         navigate(),
         stopTrace,
-        { type: 'customStep', step: 'startNavigation' },
-        navigate('/lighthouse'),
-        { type: 'customStep', step: 'endNavigation' },
         { type: 'customStep', step: 'clearCache' },
         startTrace(),
         navigate('/after'),
         stopTrace,
       ],
-      throttling,
+      slow,
     );
     expect(Result.isSuccess(replay)).toBe(true);
     expect(traces).toHaveLength(2);
     for (const { result, events } of traces) {
-      expect(result.throttling).toEqual(throttling);
+      expect(result.throttling).toEqual(slow);
       expect(scriptDuration(events)).toBeGreaterThan(800);
     }
-    expect(results[2]).toMatchObject({
-      flowResult: { steps: [{ lhr: { configSettings: { throttlingMethod: 'devtools' } } }] },
-    });
   });
 
   it('keeps the interrupted trace of a journey that fails', async () => {

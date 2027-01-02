@@ -298,7 +298,7 @@ describe('AuditBuilderComponent', () => {
     expect(document.activeElement).toBe(host.querySelector('.steps__add'));
   });
 
-  it('says which step has to change when a trace overlaps a Lighthouse step', async () => {
+  it('says which step has to change when an audit has a trace and Lighthouse steps', async () => {
     const submitAudit = vi.fn();
     const builderFixture = await renderBuilder({ modifying: true, primaryAction: 'analyze' });
     builderFixture.componentInstance.submitAudit.subscribe(submitAudit);
@@ -315,7 +315,7 @@ describe('AuditBuilderComponent', () => {
 
     expect(submitAudit).not.toHaveBeenCalled();
     expect(host.querySelector('.action-bar__problem')?.textContent).toContain(
-      'Step 2: stop the trace from step 1 before measuring with Lighthouse',
+      'Step 2: Lighthouse steps and traces need separate audits',
     );
   });
 
@@ -353,7 +353,7 @@ describe('AuditBuilderComponent', () => {
 
     await click(host.querySelector<HTMLElement>('.steps__add'));
     await choose(host.querySelectorAll('ui-audit-builder-step')[3].querySelector('mat-select'), 'Start trace');
-    expect(shown()).toBe('Default (traces full speed, Lighthouse simulated)');
+    expect(shown()).toBe('Lighthouse default (10 Mbps)');
 
     await removeStep(2);
     await removeStep(0);

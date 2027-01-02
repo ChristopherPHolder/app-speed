@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { UserFlow } from 'lighthouse';
 import type { Page } from 'puppeteer';
 import { AUDIT_CUSTOM_STEP_TYPE } from '@app-speed/audit/core/domain';
-import { LIGHTHOUSE_AUDIT_STEP_TYPE, TRACE_STEP_TYPE } from '@app-speed/audit/user-flow/domain';
-import { UserFlowRunnerExtension } from './runner-extension';
+import { LIGHTHOUSE_AUDIT_STEP_TYPE } from '@app-speed/audit/user-flow/domain';
+import { LighthouseRunnerExtension } from './lighthouse-extension';
 
 const createFlow = () =>
   ({
@@ -23,25 +23,10 @@ const createPage = (cdpClient = createCdpClient()) =>
     waitForNetworkIdle: vi.fn().mockResolvedValue(undefined),
   }) as unknown as Page;
 
-const createTraces = () => ({
-  start: vi.fn().mockResolvedValue(undefined),
-  stop: vi.fn().mockResolvedValue(undefined),
-});
+const createExtension = (flow: UserFlow, page: Page = createPage(), timeout?: number) =>
+  new LighthouseRunnerExtension({} as never, page, flow, timeout === undefined ? undefined : { timeout });
 
-const createExtension = (
-  flow: UserFlow,
-  page: Page = createPage(),
-  timeout?: number,
-  { traces = createTraces(), restoreThrottling = vi.fn().mockResolvedValue(undefined) } = {},
-) =>
-  new UserFlowRunnerExtension(
-    {} as never,
-    page,
-    { flow, traces, restoreThrottling },
-    timeout === undefined ? undefined : { timeout },
-  );
-
-describe('UserFlowRunnerExtension', () => {
+describe('LighthouseRunnerExtension', () => {
   it('dispatches each supported custom step exhaustively', async () => {
     const flow = createFlow();
     const extension = createExtension(flow);
@@ -92,33 +77,6 @@ describe('UserFlowRunnerExtension', () => {
     expect(flow.startTimespan).toHaveBeenCalledWith({ name: 'Profile Load' });
     expect(flow.endTimespan).toHaveBeenCalledWith();
     expect(flow.snapshot).toHaveBeenCalledWith({ name: 'After Login' });
-  });
-
-  it('records a trace between its start and stop steps', async () => {
-    const traces = createTraces();
-    const extension = createExtension(createFlow(), createPage(), undefined, { traces });
-
-    await extension.runStep(
-      { type: 'customStep', name: TRACE_STEP_TYPE.START_TRACE, parameters: { name: 'Home' } },
-      {} as never,
-    );
-    expect(traces.start).toHaveBeenCalledWith('Home');
-    expect(traces.stop).not.toHaveBeenCalled();
-
-    await extension.runStep({ type: 'customStep', name: TRACE_STEP_TYPE.STOP_TRACE }, {} as never);
-    expect(traces.stop).toHaveBeenCalledWith();
-  });
-
-  it('restores the throttling after each finished Lighthouse measurement', async () => {
-    const restoreThrottling = vi.fn().mockResolvedValue(undefined);
-    const extension = createExtension(createFlow(), createPage(), undefined, { restoreThrottling });
-    const run = (name: string) => extension.runStep({ type: 'customStep', name }, {} as never);
-
-    await run(LIGHTHOUSE_AUDIT_STEP_TYPE.START_NAVIGATION);
-    expect(restoreThrottling).not.toHaveBeenCalled();
-    await run(LIGHTHOUSE_AUDIT_STEP_TYPE.END_NAVIGATION);
-    await run(LIGHTHOUSE_AUDIT_STEP_TYPE.SNAPSHOT);
-    expect(restoreThrottling).toHaveBeenCalledTimes(2);
   });
 
   it('dispatches clearCache custom steps through the current page cache controls', async () => {

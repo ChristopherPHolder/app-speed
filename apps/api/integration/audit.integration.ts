@@ -133,7 +133,7 @@ describe('Audit', () => {
       { type: 'customStep', step: 'startTrace' },
       { type: 'customStep', step: 'stopTrace' },
     ];
-    const both = await ScheduleRequest({ ...MOCK_AUDIT, title, steps: [...MOCK_AUDIT.steps, ...trace] });
+    const traced = await ScheduleRequest({ ...MOCK_AUDIT, title, steps: trace });
     const lighthouse = await ScheduleRequest({ ...MOCK_AUDIT, title });
     const ids = async (measurementType: string, cursor = '') => {
       const search = new URLSearchParams({ search: title, limit: '1', measurementType, cursor });
@@ -141,8 +141,8 @@ describe('Audit', () => {
       const own = page.items.map((item: { auditId: string }) => item.auditId);
       return page.nextCursor ? [...own, ...(await ids(measurementType, page.nextCursor))] : own;
     };
-    expect(await ids('trace')).toEqual([both.auditId]);
-    expect(await ids('lighthouse')).toEqual([lighthouse.auditId, both.auditId]);
+    expect(await ids('trace')).toEqual([traced.auditId]);
+    expect(await ids('lighthouse')).toEqual([lighthouse.auditId]);
     expect(await ids('unknown')).toEqual([]);
   });
 

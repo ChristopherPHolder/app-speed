@@ -1,6 +1,6 @@
 # app-speed
 
-Measure a user journey on your own machine from a JSON file, with Lighthouse, Chrome performance traces or both. It uses
+Measure a user journey on your own machine from a JSON file, with Lighthouse or Chrome performance traces. It uses
 the same steps and configuration as [App Speed](https://appspeed.dev), and uploads nothing to it.
 
 ## Run an audit
@@ -56,13 +56,14 @@ a Recorder export, as objects with `segments`:
 { "type": "click", "selectors": [{ "segments": ["#checkout"] }], "offsetX": 1, "offsetY": 1 }
 ```
 
-Add at least one of these `customStep` steps to choose what is measured:
+Add at least one of these `customStep` steps to choose what is measured. A file has Lighthouse steps or traces, not
+both:
 
-- `startNavigation` and `endNavigation` measure a page load.
-- `startTimespan` and `endTimespan` measure the interactions between them.
-- `snapshot` audits the page as it is at that moment.
+- `startNavigation` and `endNavigation` measure a page load with Lighthouse.
+- `startTimespan` and `endTimespan` measure the interactions between them with Lighthouse.
+- `snapshot` audits the page with Lighthouse as it is at that moment.
 - `startTrace` and `stopTrace` record a Chrome performance trace of everything between them. Open the saved
-  `trace-1.json.gz` in the Performance panel of Chrome DevTools. Traces cannot overlap Lighthouse steps.
+  `trace-1.json.gz` in the Performance panel of Chrome DevTools. Traces cannot overlap.
 
 ### Throttling
 

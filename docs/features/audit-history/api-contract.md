@@ -44,8 +44,8 @@ Both endpoints are ordered by `createdAt desc, id desc` and accept:
 }
 ```
 
-`measurementTypes` lists what the audit records, in the order of its steps. It is derived from the steps when the audit is
-scheduled.
+`measurementTypes` has one entry, `lighthouse` or `trace`, which is derived from the steps when the audit is scheduled.
+Older audits can have both.
 
 ## Error Response
 

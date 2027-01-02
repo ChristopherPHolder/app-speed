@@ -457,7 +457,7 @@ export class AuditBuilderComponent implements OnInit {
   }
 
   protected defaultThrottling(): string | null {
-    return describeDefault(this.formGroup.controls.device.value, this.formGroup.measurementTypes());
+    return describeDefault(this.formGroup.controls.device.value, this.formGroup.measurementType());
   }
 
   /** What blocks the run, in the order it has to be fixed, or null when the audit can run. */
@@ -474,7 +474,7 @@ export class AuditBuilderComponent implements OnInit {
     ) {
       return 'Fix the highlighted fields';
     }
-    // The schema rejects an audit that measures nothing or whose measurements overlap.
+    // The schema rejects an audit that measures nothing, or has both Lighthouse steps and traces.
     return measurementProblem(this.auditValue().steps);
   }
 

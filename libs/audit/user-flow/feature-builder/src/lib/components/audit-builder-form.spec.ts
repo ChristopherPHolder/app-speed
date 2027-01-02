@@ -69,10 +69,10 @@ describe('StepFormGroup', () => {
       ],
     });
     expect(form.valid).toBe(false);
-    expect(form.measurementTypes()).toEqual(['trace']);
+    expect(form.measurementType()).toBe('trace');
 
     form.disable();
-    expect(form.measurementTypes()).toEqual(['trace']);
+    expect(form.measurementType()).toBe('trace');
   });
 
   it('derives the unified selector value from custom-step objects', () => {

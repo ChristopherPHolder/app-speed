@@ -97,7 +97,7 @@ export const ListAudits = Tool.make('list_audits', {
     outcome: Schema.optional(ResultStatus),
     measurementType: Schema.optional(
       Schema.String.annotate({
-        description: 'Keeps audits that record this. User-flow audits record `lighthouse`, `trace` or both.',
+        description: 'Keeps audits that record this. User-flow audits record `lighthouse` or `trace`.',
       }),
     ),
     limit: Schema.optional(Schema.Finite.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100 }))),
