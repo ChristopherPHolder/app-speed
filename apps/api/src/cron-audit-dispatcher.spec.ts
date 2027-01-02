@@ -27,12 +27,14 @@ describe('CronAuditDispatcher', () => {
   let projects: Set<string> | 'unavailable';
   let readMetrics: (run: string) => RunMetrics | null;
   let activations: number;
+  let minutesPerTick: number;
   beforeEach(async () => {
     database = await openPostgres();
     await database.addTemplate(template, 'Checkout');
     projects = new Set(['shop']);
     readMetrics = () => metrics(70);
     activations = 0;
+    minutesPerTick = 5;
   }, 30_000);
   afterEach(() => database.close());
 
@@ -59,7 +61,10 @@ describe('CronAuditDispatcher', () => {
                 : Effect.succeed(projects.has(String(parameters?.[0])) ? ([{ id: 'shop' }] as never) : []),
             ),
         } as WorkspaceStore['Service']),
-        Layer.succeed(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({ CRON_AUDIT_TICK_MS: '60000' })),
+        Layer.effect(
+          ConfigProvider.ConfigProvider,
+          Effect.sync(() => ConfigProvider.fromUnknown({ CRON_AUDIT_TICK_MS: String(minutesPerTick * 60_000) })),
+        ),
       ),
     ),
   );
@@ -86,13 +91,13 @@ describe('CronAuditDispatcher', () => {
       return id ?? expect.fail('The limit was reached.');
     });
   // The database answers in real time, while the clock of the test moves from one tick to the next.
-  const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 25)));
+  const settle = Effect.promise(() => database.idle());
   const advance = Effect.fnUntraced(function* (minutes: number) {
-    yield* TestClock.adjust(Duration.minutes(minutes - 1));
+    yield* TestClock.adjust(Duration.minutes(minutes - minutesPerTick));
     yield* settle;
     yield* tick;
   });
-  const tick = TestClock.adjust('1 minute').pipe(Effect.andThen(settle));
+  const tick = Effect.suspend(() => TestClock.adjust(Duration.minutes(minutesPerTick))).pipe(Effect.andThen(settle));
   const queued = Effect.gen(function* () {
     return yield* (yield* AuditRepo).hasScheduledRuns();
   });
@@ -230,6 +235,7 @@ describe('CronAuditDispatcher', () => {
       Effect.gen(function* () {
         const id = yield* create({ samples: 1 });
         readMetrics = () => null;
+        minutesPerTick = 1;
         yield* start;
         yield* finishRun('SUCCESS');
         yield* advance(3);

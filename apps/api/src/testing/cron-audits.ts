@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { PGlite } from '@electric-sql/pglite';
 import {
   AuditRepo,
@@ -36,9 +37,17 @@ export const openPostgres = async () => {
   for (const file of (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort())
     await client.exec(await readFile(new URL(file, migrations), 'utf8'));
   const db = drizzle(client);
+  let pending = 0;
   const run = (f: (current: never) => unknown) =>
     Effect.tryPromise({
-      try: async () => f(db as never),
+      try: async () => {
+        pending++;
+        try {
+          return await f(db as never);
+        } finally {
+          pending--;
+        }
+      },
       catch: (cause) => new QueryError({ message: 'Database operation failed', cause }),
     });
   const scope = Scope.makeUnsafe();
@@ -53,6 +62,10 @@ export const openPostgres = async () => {
   return {
     services,
     postgres: db,
+    /** Resolves when background work has stopped using the database, however slow the machine is. */
+    idle: async () => {
+      for (let quiet = 0; quiet < 5; quiet = pending ? 0 : quiet + 1) await setTimeout(1);
+    },
     addTemplate: (id: string, title: string) =>
       client.query("INSERT INTO audit_templates(id,kind,title) VALUES ($1,'user-flow',$2)", [id, title]),
     close: async () => {
