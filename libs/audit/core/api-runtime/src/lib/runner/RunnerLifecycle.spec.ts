@@ -1,5 +1,6 @@
 import { AuditRepo } from '@app-speed/audit/core/persistence';
 import { ConfigProvider, Deferred, Effect, Layer, Ref, Schema } from 'effect';
+import { TestClock } from 'effect/testing';
 import { describe, expect, it } from 'vitest';
 
 import { RunnerLifecycle, RunnerLifecycleLive } from './RunnerLifecycle.js';
@@ -54,6 +55,7 @@ describe('RunnerLifecycle', () => {
             listActiveRunners: Effect.sync(() =>
               runnerActive ? [{ id: testRunnerId, lastHeartbeatAt: new Date() }] : [],
             ),
+            stopUnresponsiveRunner: Effect.void,
             terminateRunner: () =>
               Effect.gen(function* () {
                 yield* Ref.update(stopCountRef, (count) => count + 1);
@@ -116,6 +118,7 @@ describe('RunnerLifecycle', () => {
             listActiveRunners: Effect.sync(() =>
               runnerActive ? [{ id: testRunnerId, lastHeartbeatAt: new Date() }] : [],
             ),
+            stopUnresponsiveRunner: Effect.void,
             terminateRunner: () => Effect.die(new Error('terminateRunner should not be called')),
           };
 
@@ -160,6 +163,7 @@ describe('RunnerLifecycle', () => {
               if (observations > 3 && stops > 0) yield* Deferred.succeed(afterShutdown, void 0);
               return [{ id: testRunnerId, lastHeartbeatAt: new Date() }];
             }),
+            stopUnresponsiveRunner: Effect.void,
             terminateRunner: () =>
               Effect.sync(() => {
                 stops++;
@@ -191,5 +195,60 @@ describe('RunnerLifecycle', () => {
         }),
       ),
     );
+  });
+
+  describe('when a runner is needed but does not report', () => {
+    /** Runs the lifecycle for some minutes, with a runner that reports at `heartbeatAt`. */
+    const observe = (
+      minutes: number,
+      { heartbeatAt, needed = true }: { heartbeatAt: (nowMs: number) => number | null; needed?: boolean },
+    ) =>
+      Effect.gen(function* () {
+        const events: Array<string> = [];
+        const manager = {
+          ensureRunnerActive: Effect.sync(() => void events.push('start')),
+          listActiveRunners: Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
+            Effect.map((nowMs) => {
+              const at = heartbeatAt(nowMs);
+              return at === null ? [] : [{ id: testRunnerId, lastHeartbeatAt: new Date(at) }];
+            }),
+          ),
+          stopUnresponsiveRunner: Effect.sync(() => void events.push('stop')),
+          terminateRunner: () => Effect.die(new Error('terminateRunner should not be called')),
+        };
+        yield* Layer.build(
+          RunnerLifecycleLive.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                Layer.succeed(AuditRepo)(makeAuditRepoStub(() => needed)),
+                Layer.succeed(RunnerManager)(manager),
+                Layer.succeed(RunnerRegistry)(runnerRegistryStub),
+                Layer.succeed(
+                  ConfigProvider.ConfigProvider,
+                  ConfigProvider.fromUnknown({ RUNNER_RECONCILE_INTERVAL_MS: '60000' }),
+                ),
+              ),
+            ),
+          ),
+        );
+        yield* TestClock.adjust(`${minutes} minutes`);
+        return events;
+      }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise);
+
+    it('restarts it ten minutes after its last heartbeat, and gives it as long to come back', async () => {
+      const silent = { heartbeatAt: () => 0 };
+      expect(await observe(9, silent)).toEqual([]);
+      expect(await observe(10, silent)).toEqual(['stop', 'start']);
+      expect(await observe(19, silent)).toEqual(['stop', 'start']);
+    });
+
+    it('restarts one that never reported, for example after the API itself restarted', async () => {
+      expect(await observe(10, { heartbeatAt: () => null })).toContain('stop');
+    });
+
+    it('leaves it alone while it reports, or while no audit waits', async () => {
+      expect(await observe(60, { heartbeatAt: (nowMs) => nowMs })).toEqual([]);
+      expect(await observe(60, { heartbeatAt: () => 0, needed: false })).toEqual([]);
+    });
   });
 });

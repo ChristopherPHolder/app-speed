@@ -72,6 +72,7 @@
         "stopOnlyIfStarted": true,
         "expectBootstrapShutdown": false,
         "pruneDockerBeforePull": true,
+        "reservedMemoryMb": 640,
         "pollIntervalMs": 5000,
         "startWaitTimeoutMs": 1800000,
         "timeoutMs": 600000

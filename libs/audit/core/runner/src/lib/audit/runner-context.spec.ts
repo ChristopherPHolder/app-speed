@@ -6,6 +6,7 @@ import { BrowserSettings, RunnerContext } from './runner-context';
 
 vi.mock('puppeteer', () => ({ launch: vi.fn() }));
 
+const target = () => ({ createCDPSession: async () => ({ on: vi.fn(), send: async () => undefined }) });
 const page = { setUserAgent: vi.fn().mockResolvedValue(undefined) };
 const open = RunnerContext({ defaultViewport: { width: 1, height: 1 }, userAgent: 'test' }).pipe(
   Effect.scoped,
@@ -15,7 +16,12 @@ const open = RunnerContext({ defaultViewport: { width: 1, height: 1 }, userAgent
 describe('RunnerContext', () => {
   beforeEach(() => {
     vi.mocked(launch).mockReset();
-    vi.mocked(launch).mockResolvedValue({ pages: async () => [page], close: async () => undefined } as never);
+    vi.mocked(launch).mockResolvedValue({
+      pages: async () => [page],
+      close: async () => undefined,
+      once: vi.fn(),
+      target,
+    } as never);
   });
 
   it('launches the hosted runner without a sandbox and follows RUNNER_HEADLESS', async () => {
@@ -41,6 +47,8 @@ describe('RunnerContext', () => {
     vi.mocked(launch).mockResolvedValue({
       pages: async () => [page],
       close: () => Promise.reject(new Error('Protocol error')),
+      once: vi.fn(),
+      target,
       process: () => ({ kill }),
     } as never);
     await Effect.runPromise(open);

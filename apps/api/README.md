@@ -23,6 +23,8 @@ Runtime env vars:
 - `AUDIT_ABANDONED_AFTER_MS` (default `900000`): a run still in progress after this time fails, because its runner is
   gone. Keep it well above the runner's `RUNNER_AUDIT_TIMEOUT_MS`.
 - `AUDIT_ABANDONED_CHECK_INTERVAL_MS` (default `60000`)
+- `RUNNER_UNRESPONSIVE_AFTER_MS` (default `600000`): a runner that is needed but sends no heartbeat for this time is
+  stopped and started again. Keep it longer than a runner deployment takes.
 - `DEVTOOLS_URL` (optional)
 
 Database migrations are run through the `api:migrate` Nx target. Set `DATABASE_MIGRATION_URL` when
@@ -46,6 +48,8 @@ Behavior:
 - `ensureRunnerActive` starts the first configured EC2 instance if none are `pending` or `running`.
 - `listActiveRunners` returns active EC2-backed runners.
 - `terminateRunner` stops a managed EC2 instance by id.
+- `stopUnresponsiveRunner` stops an instance that is `running` but whose runner no longer reports, for example because
+  the machine is frozen.
 
 ### DevTools
 

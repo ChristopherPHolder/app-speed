@@ -287,10 +287,24 @@ export const AwsRunnerManagerLive = Layer.effect(RunnerManager)(
         ),
       );
 
+    const stopUnresponsiveRunner = Effect.gen(function* () {
+      const instances = yield* describeInstances(client, config.region, config.instanceIds);
+      for (const { instanceId, state } of instances) {
+        if (state !== 'running') continue;
+        yield* Effect.logWarning(`Instance ${instanceId} is running without reporting; stopping it`);
+        yield* stopInstance(client, instanceId, config.stopWaitTimeoutMs);
+        yield* runnerRegistry.markTerminated(String(toManagedRunnerId(instanceId)));
+      }
+    }).pipe(
+      Effect.withSpan('runner.manager.stopUnresponsive'),
+      Effect.catch((error) => Effect.logError(error)),
+    );
+
     return {
       ensureRunnerActive,
       listActiveRunners,
       terminateRunner,
+      stopUnresponsiveRunner,
     };
   }).pipe(Effect.withSpan('runner.manager.aws.init')),
 );

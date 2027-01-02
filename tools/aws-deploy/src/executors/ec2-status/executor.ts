@@ -19,6 +19,7 @@ export default async function ec2Status(options: Ec2StatusOptions) {
   console.info(
     JSON.stringify({
       instanceId: options.instanceId,
+      instanceType: instance.InstanceType,
       state: instance.State?.Name,
       transitionReason: instance.StateTransitionReason,
       stateReason: instance.StateReason?.Message,

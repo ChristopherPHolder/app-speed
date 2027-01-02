@@ -9,6 +9,7 @@ export interface Ec2SsmCycleExecutorSchema {
   containerPort?: number;
   additionalRunArgs?: string[];
   pruneDockerBeforePull?: boolean;
+  reservedMemoryMb?: number;
   parameters?: Record<string, string[]>;
   comment?: string;
   timeoutMs?: number;

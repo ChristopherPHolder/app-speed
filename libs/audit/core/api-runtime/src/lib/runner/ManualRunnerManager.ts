@@ -6,4 +6,5 @@ export const ManualRunnerManagerLive = Layer.succeed(RunnerManager)({
   ensureRunnerActive: Effect.void,
   listActiveRunners: Effect.succeed<ActiveRunnerList>([]),
   terminateRunner: () => Effect.void,
+  stopUnresponsiveRunner: Effect.void,
 });

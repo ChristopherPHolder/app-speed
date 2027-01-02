@@ -8,6 +8,10 @@ export type RunnerDesiredState = 'ACTIVE' | 'INACTIVE';
 export type RunnerInactivationSource = 'idle-reaper' | 'runner-shutdown';
 
 const runnerReconcileIntervalMsConfig = Config.Int('RUNNER_RECONCILE_INTERVAL_MS').pipe(Config.withDefault(5_000));
+// Must be longer than a runner deployment, during which the machine runs without a runner.
+const runnerUnresponsiveAfterMsConfig = Config.Int('RUNNER_UNRESPONSIVE_AFTER_MS').pipe(
+  Config.withDefault(10 * 60_000),
+);
 
 export class RunnerLifecycle extends Context.Service<
   RunnerLifecycle,
@@ -29,7 +33,10 @@ export const RunnerLifecycleLive = Layer.effect(RunnerLifecycle)(
     const runnerManager = yield* RunnerManager;
     const runnerRegistry = yield* RunnerRegistry;
     const reconcileIntervalMs = yield* runnerReconcileIntervalMsConfig;
+    const unresponsiveAfterMs = yield* runnerUnresponsiveAfterMsConfig;
     const reconcileSemaphore = yield* Semaphore.make(1);
+    /** The last heartbeat while a runner is needed, or the moment from which one is expected. */
+    const lastSignOfLifeRef = yield* Ref.make<number | null>(null);
     const hasQueuedWorkAtStartup = yield* auditRepo
       .hasScheduledRuns()
       .pipe(
@@ -58,6 +65,17 @@ export const RunnerLifecycleLive = Layer.effect(RunnerLifecycle)(
         });
 
         if (desiredState === 'ACTIVE') {
+          const heartbeats = activeRunners.map((runner) => runner.lastHeartbeatAt.getTime());
+          const lastSignOfLife = Math.max((yield* Ref.get(lastSignOfLifeRef)) ?? nowMs, ...heartbeats);
+          yield* Ref.set(lastSignOfLifeRef, lastSignOfLife);
+          // A frozen machine still counts as running, and nothing on it can recover it.
+          if (nowMs - lastSignOfLife >= unresponsiveAfterMs) {
+            yield* Effect.logWarning(`No runner has reported for ${nowMs - lastSignOfLife}ms; restarting it`);
+            yield* Ref.set(lastSignOfLifeRef, null);
+            yield* runnerManager.stopUnresponsiveRunner;
+            yield* runnerManager.ensureRunnerActive;
+            return;
+          }
           if (activeRunnerIds.length === 0) {
             yield* Effect.logInfo('Runner lifecycle requesting activation');
             yield* runnerManager.ensureRunnerActive;
@@ -65,6 +83,7 @@ export const RunnerLifecycleLive = Layer.effect(RunnerLifecycle)(
           return;
         }
 
+        yield* Ref.set(lastSignOfLifeRef, null);
         // Consume the explicit intent once; future externally started workers retain their idle grace period.
         const intent = yield* Ref.getAndUpdate(intentRef, (state) => ({ ...state, shutdownRequested: false }));
         if (!intent.shutdownRequested || intent.desiredState !== 'INACTIVE' || activeRunnerIds.length === 0) return;

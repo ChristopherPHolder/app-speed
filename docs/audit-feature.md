@@ -193,6 +193,9 @@ Motivation: Lighthouse warns against concurrent runs on the same machine due to 
 - The API starts a stopped EC2 instance when the queue transitions from empty to non-empty.
 - Runners register with the API and begin processing.
 - When the queue is empty for 1 minute, the runner self-terminates or the API shuts it down via the AWS SDK.
+- The container may not use all memory of the machine, so a page that needs too much is killed and fails its audit.
+- A runner that is needed but sends no heartbeat for 10 minutes is stopped and started again by the API, because
+  nothing on a frozen machine can recover it. Its audit counts as abandoned and the queue continues.
 
 ## Runner to API Communication
 
@@ -204,7 +207,7 @@ The runner needs a controlled interface to claim work and report results.
 - `PUT /api/runner/files/:auditId/:file` stores a file of the audit, such as a trace. The runner uploads it before
   completing the audit, and neither side holds the whole file in memory.
 - `POST /api/runner/complete` submits the audit ID, feature kind, duration, and an opaque success or generic error.
-- `POST /api/runner/heartbeat` updates runner liveness (optional but recommended).
+- `POST /api/runner/heartbeat` updates runner liveness. A runner that stops sending it is restarted.
 - `POST /api/runner/shutdown` coordinates idle runner termination with the shared queue.
 
 Runners do not access the database directly. All runner interaction goes through the API.
@@ -216,6 +219,7 @@ The API exposes a `RunnerManager` service as a `Context.Tag` to control runner l
 - `ensureRunnerActive`: start a runner if none are active.
 - `listActiveRunners`: return active runners and last heartbeat timestamps.
 - `terminateRunner`: stop a runner (idle shutdown or manual control).
+- `stopUnresponsiveRunner`: stop a runner that counts as running but no longer reports.
 
 The interface must support both local process management and AWS EC2 lifecycle management.
 
