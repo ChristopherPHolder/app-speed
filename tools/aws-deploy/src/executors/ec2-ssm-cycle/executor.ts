@@ -41,6 +41,7 @@ const buildDefaultCommands = (
   containerPort: number | undefined,
   additionalRunArgs: string[],
   pruneDockerBeforePull: boolean,
+  reservedMemoryMb: number | undefined,
 ): string[] => {
   if ((hostPort === undefined) !== (containerPort === undefined)) {
     throw new Ec2SsmCycleError({
@@ -52,6 +53,10 @@ const buildDefaultCommands = (
   const runArgs = additionalRunArgs.join(' ');
   const runArgsSuffix = runArgs ? ` ${runArgs}` : '';
   const portFlag = hostPort !== undefined && containerPort !== undefined ? ` -p ${hostPort}:${containerPort}` : '';
+
+  // Without a limit, a page that needs too much memory takes the whole machine down. Swap would only slow it down.
+  const memoryFlags =
+    reservedMemoryMb === undefined ? '' : ' --memory "${MEMORY_LIMIT_MB}m" --memory-swap "${MEMORY_LIMIT_MB}m"';
 
   return [
     'set -euo pipefail',
@@ -86,11 +91,17 @@ const buildDefaultCommands = (
           progressCommand(`Removing existing container ${containerName}`),
           `timeout --foreground ${DOCKER_REMOVE_TIMEOUT_SECONDS}s docker rm -f ${shellQuote(containerName)} || true`,
         ]),
+    ...(reservedMemoryMb === undefined
+      ? []
+      : [
+          `MEMORY_LIMIT_MB=$(awk '/^MemTotal:/ { print int($2 / 1024) - ${reservedMemoryMb} }' /proc/meminfo)`,
+          progressCommand('Limiting the container to ${MEMORY_LIMIT_MB} MB of memory'),
+        ]),
     progressCommand('Starting runner container'),
     [
       `timeout --foreground ${DOCKER_RUN_TIMEOUT_SECONDS}s docker run -d`,
       `--name ${shellQuote(containerName)} --restart unless-stopped`,
-      `${portFlag}${runArgsSuffix} "$IMAGE_REF"`,
+      `${portFlag}${memoryFlags}${runArgsSuffix} "$IMAGE_REF"`,
     ].join(' '),
     progressCommand('Runner deployment completed'),
   ];
@@ -136,6 +147,7 @@ const resolveCommands = (options: Ec2SsmCycleExecutorSchema, region: string): st
     options.containerPort,
     additionalRunArgs,
     pruneDockerBeforePull,
+    options.reservedMemoryMb,
   );
 };
 

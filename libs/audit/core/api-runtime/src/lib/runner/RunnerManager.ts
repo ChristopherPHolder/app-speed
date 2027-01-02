@@ -15,5 +15,7 @@ export class RunnerManager extends Context.Service<
     ensureRunnerActive: Effect.Effect<void, never>;
     listActiveRunners: Effect.Effect<ActiveRunnerList, never>;
     terminateRunner: (runnerId: string) => Effect.Effect<void, never>;
+    /** Stops a runner that counts as running but no longer reports, so that `ensureRunnerActive` can start it again. */
+    stopUnresponsiveRunner: Effect.Effect<void, never>;
   }
 >()('RunnerManager') {}

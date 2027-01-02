@@ -27,7 +27,7 @@ type UserFlowSession = {
 };
 
 const startLighthouse = Effect.fn('userFlowDriver.startLighthouse')(function* (audit: UserFlowAuditDefinition) {
-  const { browser, page } = yield* RunnerContext(yield* DeviceConfig(audit.device));
+  const { browser, page, crashed } = yield* RunnerContext(yield* DeviceConfig(audit.device));
   const flow = yield* Effect.promise(() => startFlow(page, { name: audit.title, config: lighthouseConfig(audit) }));
   let experiment: ExperimentalUserFlow | undefined;
 
@@ -38,7 +38,7 @@ const startLighthouse = Effect.fn('userFlowDriver.startLighthouse')(function* (a
         recording,
         new LighthouseRunnerExtension(browser, page, experiment, { timeout }),
         timeout,
-      );
+      ).pipe(Effect.raceFirst(crashed));
     },
     results: Effect.gen(function* () {
       // Lighthouse cannot report a flow in which it measured nothing.
@@ -56,14 +56,16 @@ const startLighthouse = Effect.fn('userFlowDriver.startLighthouse')(function* (a
 const startTraces = Effect.fn('userFlowDriver.startTraces')(function* (audit: UserFlowAuditDefinition) {
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'app-speed-audit-' });
-  const { browser, page } = yield* RunnerContext(yield* DeviceConfig(audit.device));
+  const { browser, page, crashed } = yield* RunnerContext(yield* DeviceConfig(audit.device));
   const { throttling } = audit;
   if (throttling) yield* Effect.tryPromise(() => throttlePage(page, throttling));
   const recorder = new TraceRecorder(page, directory, throttling);
 
   return {
     replay: (recording, timeout) =>
-      runPuppeteerReplay(recording, new TraceRunnerExtension(browser, page, recorder, { timeout }), timeout),
+      runPuppeteerReplay(recording, new TraceRunnerExtension(browser, page, recorder, { timeout }), timeout).pipe(
+        Effect.raceFirst(crashed),
+      ),
     results: Effect.gen(function* () {
       yield* Effect.tryPromise(() => recorder.stopInterrupted()).pipe(
         Effect.catch((error) => Effect.logWarning(`The interrupted trace was lost: ${String(error.cause)}`)),

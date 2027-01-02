@@ -53,6 +53,11 @@
       "description": "Remove the named container and prune unused Docker images before pulling the new image.",
       "default": false
     },
+    "reservedMemoryMb": {
+      "type": "number",
+      "description": "Limits the container to the memory of the instance minus this reserve for the system. Without it, there is no limit.",
+      "minimum": 0
+    },
     "parameters": {
       "type": "object",
       "description": "Optional SSM document parameters.",

@@ -101,6 +101,22 @@ describe('ec2-ssm-cycle executor', () => {
       ]),
     );
   });
+  it('limits the memory of the container, so that a page cannot take down the machine', async () => {
+    const run = async (reservedMemoryMb?: number) => {
+      ssmClientSendMock.mockClear();
+      await executor({
+        region: 'eu-central-1',
+        instanceId: 'i-123',
+        imageRef: 'registry.example.com/runner:test',
+        reservedMemoryMb,
+      });
+      return ssmClientSendMock.mock.calls[0][0].input.Parameters.commands.join('\n');
+    };
+    const limited = await run(640);
+    expect(limited).toContain("MEMORY_LIMIT_MB=$(awk '/^MemTotal:/ { print int($2 / 1024) - 640 }' /proc/meminfo)");
+    expect(limited).toMatch(/docker run .* --memory "\$\{MEMORY_LIMIT_MB\}m" --memory-swap "\$\{MEMORY_LIMIT_MB\}m"/);
+    expect(await run()).not.toContain('--memory');
+  });
   it('leaves an already-running instance under API lifecycle control', async () => {
     startInstanceIfNeededMock.mockReturnValue(Effect.succeed({ startedByExecutor: false }));
     const result = await executor({

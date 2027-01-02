@@ -1,4 +1,4 @@
-import { Config, Context, Data, Effect, Option } from 'effect';
+import { Config, Context, Data, Deferred, Effect, Option } from 'effect';
 import { Browser, launch, type Viewport } from 'puppeteer';
 
 /**
@@ -14,6 +14,28 @@ export class BrowserLaunchError extends Data.TaggedError('BrowserLaunchError')<{
   readonly message: string;
   readonly cause: unknown;
 }> {}
+
+class PageCrashedError extends Data.TaggedError('PageCrashedError')<{ readonly message: string }> {}
+
+/**
+ * Fails once Chrome loses a page, an embedded page or itself, and otherwise never ends. Linux kills these processes
+ * when memory runs out. Without this, a journey goes on without the page and is measured as if nothing happened.
+ */
+const watchForCrash = Effect.fn('runner.audit.watchForCrash')(function* (browser: Browser) {
+  const crashed = yield* Deferred.make<never, PageCrashedError>();
+  const crash = () => {
+    const message =
+      'A page crashed during the audit. It probably needs more memory than the machine that runs the audit has.';
+    Deferred.doneUnsafe(crashed, Effect.fail(new PageCrashedError({ message })));
+  };
+  yield* Effect.promise(async () => {
+    const session = await browser.target().createCDPSession();
+    session.on('Target.targetCrashed', crash);
+    await session.send('Target.setDiscoverTargets', { discover: true });
+  });
+  browser.once('disconnected', crash);
+  return Deferred.await(crashed);
+});
 
 /** An unresponsive Chrome must not block the queue or keep using memory, so it is killed if it does not close. */
 const closeBrowser = (browser: Browser) =>
@@ -64,5 +86,5 @@ export const RunnerContext = Effect.fn('runner.audit.acquireContext')(function* 
   );
 
   yield* Effect.promise(() => page.setUserAgent({ userAgent }));
-  return { browser, page };
+  return { browser, page, crashed: yield* watchForCrash(browser) };
 });

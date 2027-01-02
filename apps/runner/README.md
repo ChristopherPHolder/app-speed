@@ -25,6 +25,13 @@ The CLI attempts to follow SOLID principles and Object-Oriented Programing.
 - `RUNNER_HEADLESS` (default `false`)
 - `RUNNER_AUDIT_TIMEOUT_MS` (default `600000`): an audit that takes longer is stopped and fails
 
+## Memory
+
+The hosted runner has 4 GB. Its deployment limits the container to the memory of the machine minus
+`reservedMemoryMb` (see `project.json`), so a page that needs more is killed by Linux and cannot take the machine down.
+An audit fails with `PageCrashedError` when that happens to a page, an embedded page or Chrome during its journey. A
+journey that fails this way can still succeed on a machine with more memory, for example with the `app-speed` CLI.
+
 ### Dependency Inversion Principle (DIP)
 
 **Definition:**

@@ -147,10 +147,15 @@ export const LocalRunnerManagerLive = Layer.effect(RunnerManager)(
         }),
       ).pipe(Effect.withSpan('runner.manager.terminate'), Effect.provide(NodeServices.layer));
 
+    const stopUnresponsiveRunner = SynchronizedRef.get(stateRef).pipe(
+      Effect.flatMap(({ handle }) => (Option.isSome(handle) ? terminateRunner(handle.value.runnerId) : Effect.void)),
+    );
+
     return {
       ensureRunnerActive,
       listActiveRunners,
       terminateRunner,
+      stopUnresponsiveRunner,
     };
   }),
 );
