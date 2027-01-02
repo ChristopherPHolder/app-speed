@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject } from 'rxjs';
+import { announceAgentChange } from '@app-speed/audit/core/portal-ui';
 import { AuditHistoryPageComponent } from './audit-history-page.component';
 import { AuditHistoryApiService } from './api/audit-history-api.service';
 import { AuditHistoryPage } from './api/audit-history.models';
@@ -199,6 +200,27 @@ describe('AuditHistoryPageComponent', () => {
       status: undefined,
       outcome: 'SUCCESS',
     });
+  });
+
+  it('leaves out the runs of Cron Audits until they are asked for', () => {
+    component.goToNextPage();
+    component.changeIncludeCronAudits(true);
+    expect(component.hasPreviousPage()).toBe(false);
+    const first = { limit: 25, cursor: null, status: undefined };
+    expect(listHistory).toHaveBeenLastCalledWith('/api/audits/user-flow/history', {
+      ...first,
+      includeCronAudits: true,
+    });
+    component.changeIncludeCronAudits(false);
+    expect(listHistory).toHaveBeenLastCalledWith('/api/audits/user-flow/history', first);
+  });
+
+  it('shows what an agent in the browser changed', () => {
+    announceAgentChange(document);
+    expect(listHistory).toHaveBeenCalledTimes(2);
+    fixture.destroy();
+    announceAgentChange(document);
+    expect(listHistory).toHaveBeenCalledTimes(2);
   });
 
   it('ignores older responses when a newer filter request is pending', () => {

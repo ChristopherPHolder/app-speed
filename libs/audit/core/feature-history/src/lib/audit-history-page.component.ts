@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { onAgentChange } from '@app-speed/audit/core/portal-ui';
 import {
   type AuditHistoryRouteConfig,
   AuditRunStatus,
@@ -26,6 +27,8 @@ import { AuditHistoryTableComponent } from './components/audit-history-table.com
       (searchChanged)="changeSearch($event)"
       (outcomeChanged)="changeOutcome($event)"
       (measurementTypeChanged)="changeMeasurementType($event)"
+      [includeCronAudits]="includeCronAudits()"
+      (includeCronAuditsChanged)="changeIncludeCronAudits($event)"
       [loading]="loading()"
       [errorMessage]="errorMessage()"
       [activeStatuses]="activeStatuses()"
@@ -50,6 +53,8 @@ export class AuditHistoryPageComponent {
   readonly search = signal('');
   readonly outcome = signal<AuditResultStatus | null>(null);
   readonly measurementType = signal<string | null>(null);
+  /** Cron Audits run many times a day, so their runs stay out until someone asks for them. */
+  readonly includeCronAudits = signal(false);
   readonly runs = signal<ReadonlyArray<AuditRunSummary>>([]);
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
@@ -65,6 +70,7 @@ export class AuditHistoryPageComponent {
 
   constructor() {
     this.refresh();
+    onAgentChange(() => this.refresh());
   }
 
   refresh() {
@@ -83,6 +89,7 @@ export class AuditHistoryPageComponent {
         ...(this.search() ? { search: this.search() } : {}),
         ...(this.outcome() ? { outcome: this.outcome() ?? undefined } : {}),
         ...(this.measurementType() ? { measurementType: this.measurementType() ?? undefined } : {}),
+        ...(this.includeCronAudits() ? { includeCronAudits: true } : {}),
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -122,6 +129,13 @@ export class AuditHistoryPageComponent {
   changeMeasurementType(type: string | null) {
     if (type === this.measurementType()) return;
     this.measurementType.set(type);
+    this.resetPagination();
+    this.refresh();
+  }
+
+  changeIncludeCronAudits(include: boolean) {
+    if (include === this.includeCronAudits()) return;
+    this.includeCronAudits.set(include);
     this.resetPagination();
     this.refresh();
   }

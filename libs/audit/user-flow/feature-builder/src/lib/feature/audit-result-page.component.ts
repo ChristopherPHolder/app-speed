@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs';
 
 import { MessageComponent } from '@app-speed/ui/message';
 import {
@@ -12,6 +12,12 @@ import {
   PageHeaderComponent,
   PageHeaderNavigationDirective,
 } from '@app-speed/ui/page-header';
+import type {
+  CronAuditDialogComponent,
+  CronAuditDialogData,
+  CronAuditDialogResult,
+} from '@app-speed/audit/core/feature-cron';
+import { measurementType } from '@app-speed/audit/user-flow/domain';
 import { UserFlowAuditPageComponent } from '@app-speed/audit/user-flow/feature-viewer';
 import { ApiClient, AuditProgressService } from '@app-speed/audit/user-flow/portal-data-access';
 
@@ -63,6 +69,11 @@ const INITIAL_AUDIT_LOAD_STATE: AuditLoadState = { status: 'loading' };
         >
           <mat-icon aria-hidden="true">arrow_back</mat-icon>Audit history
         </a>
+        @if (canRepeat()) {
+          <button uiPageHeaderActions matButton="outlined" type="button" (click)="repeatAudit()">
+            <mat-icon aria-hidden="true">autorenew</mat-icon>Repeat
+          </button>
+        }
         @if (showShare()) {
           <button uiPageHeaderActions matButton="outlined" type="button" (click)="shareAudit()">
             <mat-icon aria-hidden="true">{{ shareToken() ? 'link' : 'share' }}</mat-icon
@@ -140,6 +151,13 @@ export class AuditResultPageComponent {
   protected readonly showShare = computed(
     () => this.loadedAudit() !== null && (!this.projectId() || this.canShare() || this.shareToken() !== null),
   );
+  /** Cron Audits belong to a project and compare Lighthouse metrics, which traces don't have. */
+  protected readonly canRepeat = computed(() => {
+    const audit = this.loadedAudit();
+    return (
+      !!this.projectId() && this.stage() === 'done' && audit !== null && measurementType(audit.steps) === 'lighthouse'
+    );
+  });
   readonly loadError = computed(() => {
     const state = this.auditLoadState();
     return state.status === 'failed' ? state.message : null;
@@ -158,6 +176,20 @@ export class AuditResultPageComponent {
         shareToken: this.shareToken,
       },
     });
+  }
+
+  async repeatAudit(): Promise<void> {
+    // Loaded on demand: most visits only read the report.
+    const cron = await import('@app-speed/audit/core/feature-cron');
+    const dialog = this.dialog.open<CronAuditDialogComponent, CronAuditDialogData, CronAuditDialogResult>(
+      cron.CronAuditDialogComponent,
+      { width: '440px', data: { auditId: this.id() } },
+    );
+    const cronAuditId = await firstValueFrom(dialog.afterClosed());
+    if (cronAuditId)
+      await this.router.navigate(['/audits/cron', cronAuditId], {
+        queryParams: { projectId: this.projectId() },
+      });
   }
 
   forkAudit(audit: AuditDetails): void {

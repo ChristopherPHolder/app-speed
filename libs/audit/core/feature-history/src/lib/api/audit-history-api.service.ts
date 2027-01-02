@@ -21,6 +21,7 @@ export class AuditHistoryApiService {
     if (params.search?.trim()) queryParams = queryParams.set('search', params.search.trim());
     if (params.outcome) queryParams = queryParams.set('outcome', params.outcome);
     if (params.measurementType) queryParams = queryParams.set('measurementType', params.measurementType);
+    if (params.includeCronAudits) queryParams = queryParams.set('cron', 'include');
 
     return this.http.get<AuditHistoryPage>(endpoint, { params: queryParams });
   }

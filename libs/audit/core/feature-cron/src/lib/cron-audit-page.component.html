@@ -1,0 +1,195 @@
+<ui-page>
+  @if (audit(); as audit) {
+    @let state = stateOf(audit, now());
+    <ui-page-header [heading]="audit.title" [description]="description()">
+      <a uiPageHeaderNavigation class="back" matButton routerLink="/audits/cron" queryParamsHandling="preserve">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>Cron Audits
+      </a>
+      <ui-status-chip class="state" role="status" [tone]="state.tone" [icon]="state.icon" [busy]="state.busy">{{
+        state.label
+      }}</ui-status-chip>
+      @if (audit.canManage) {
+        <div uiPageHeaderActions class="actions">
+          @if (audit.status === 'ACTIVE') {
+            <button matButton="outlined" type="button" [disabled]="saving()" (click)="pause()">
+              <mat-icon aria-hidden="true">pause</mat-icon>Pause
+            </button>
+          } @else {
+            <button matButton="filled" type="button" [disabled]="saving()" (click)="resume()">
+              <mat-icon aria-hidden="true">play_arrow</mat-icon>Resume
+            </button>
+          }
+          <button matIconButton type="button" aria-label="More actions" [matMenuTriggerFor]="menu">
+            <mat-icon>more_vert</mat-icon>
+          </button>
+          <mat-menu #menu="matMenu">
+            <button mat-menu-item type="button" (click)="edit(audit)"><mat-icon>tune</mat-icon>Settings</button>
+            <button mat-menu-item type="button" (click)="delete(audit)"><mat-icon>delete</mat-icon>Delete</button>
+          </mat-menu>
+        </div>
+      }
+    </ui-page-header>
+
+    @if (audit.pauseReason === 'FAILURES') {
+      <ui-message
+        tone="error"
+        [heading]="'Paused after ' + audit.consecutiveFailures + ' failed checks in a row'"
+        [announce]="false"
+      >
+        {{ failedRun()?.errorMessage || 'The journey could not be completed.' }}
+        @if (failedRun(); as run) {
+          <a uiMessageActions matButton [routerLink]="reportOf(run.auditId)" queryParamsHandling="preserve"
+            >Open failed run</a
+          >
+        }
+      </ui-message>
+    }
+
+    @if (audit.steps.length) {
+      <div class="filters">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Step</mat-label>
+          <mat-select [value]="step()" (selectionChange)="step.set($event.value)">
+            @for (option of audit.steps; track option.stepIndex) {
+              <mat-option [value]="option.stepIndex">{{ stepLabel(option) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-button-toggle-group
+          aria-label="Period"
+          hideSingleSelectionIndicator
+          [value]="days()"
+          (change)="days.set($event.value)"
+        >
+          @for (option of periods; track option) {
+            <mat-button-toggle [value]="option">{{ option }} days</mat-button-toggle>
+          }
+        </mat-button-toggle-group>
+      </div>
+
+      @if (series(); as series) {
+        <div class="tiles" role="group" aria-label="Metric" [class.loading]="seriesResource.isLoading()">
+          @for (tile of tiles(); track tile.metric) {
+            <button
+              type="button"
+              class="tile ui-focus-ring"
+              [attr.aria-pressed]="tile.metric === metric()"
+              (click)="selectedMetric.set(tile.metric)"
+            >
+              <span class="tile-label">{{ tile.label }}</span>
+              <strong>{{ tile.value }}</strong>
+              @if (tile.change; as change) {
+                <ui-status-chip
+                  [tone]="change.better ? 'success' : 'warning'"
+                  [icon]="change.up ? 'trending_up' : 'trending_down'"
+                  >{{ change.better ? 'Better' : 'Worse' }}</ui-status-chip
+                >
+              } @else if (tile.usual) {
+                <span class="tile-label">usual {{ tile.usual }}</span>
+              }
+              <ui-trend-chart compact [label]="tile.label" [points]="tile.points" [range]="tile.range" />
+            </button>
+          }
+        </div>
+
+        @if (chart(); as chart) {
+          <section class="panel chart" aria-labelledby="chart-heading" [class.loading]="seriesResource.isLoading()">
+            <h2 id="chart-heading">{{ chart.label }}</h2>
+            <ui-trend-chart
+              [label]="chart.label + ' of ' + series.step.stepName"
+              [points]="chart.points"
+              [range]="chart.range"
+              [markers]="markers()"
+              [max]="chart.max"
+              [format]="chart.format"
+              [valueLabel]="audit.samples === 1 ? 'Value' : 'Median'"
+              spreadLabel="Lowest to highest run"
+              failureLabel="Failed check"
+              [(selectedId)]="selectedCheck"
+            />
+            @if (selected(); as selected) {
+              <div class="selected" aria-live="polite">
+                <div>
+                  <strong>{{ selected.value ?? (selected.failed ? 'Failed check' : 'Not measured') }}</strong>
+                  <span>{{ selected.dueAt | date: 'MMM d, y, HH:mm' }}</span>
+                  @if (selected.spread) {
+                    <span>{{ selected.spread }}</span>
+                  }
+                  @if (selected.tools) {
+                    <span>{{ selected.tools }}</span>
+                  }
+                </div>
+                @if (selected.auditId; as auditId) {
+                  <a matButton="tonal" [routerLink]="reportOf(auditId)" queryParamsHandling="preserve"
+                    >Open report<mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon></a
+                  >
+                }
+              </div>
+            }
+          </section>
+        }
+      } @else if (seriesResource.error()) {
+        <ui-message tone="error">
+          The values could not be loaded.
+          <button uiMessageActions matButton type="button" (click)="seriesResource.reload()">Try again</button>
+        </ui-message>
+      } @else {
+        <mat-progress-bar mode="indeterminate" aria-label="Loading values" />
+      }
+    } @else if (audit.status === 'ACTIVE') {
+      <ui-empty-state class="panel" heading="The first check is on its way" icon="timelapse">
+        {{ audit.lastCheck ? runsLabel(audit.lastCheck) : '0 of ' + audit.samples }} runs done
+      </ui-empty-state>
+    }
+
+    @if (checks().length) {
+      <section class="panel" aria-labelledby="checks-heading">
+        <h2 id="checks-heading">Checks</h2>
+        <ul>
+          @for (check of checks(); track check.checkId) {
+            @let status = checkStatusOf(check);
+            <li>
+              <ui-status-chip [tone]="status.tone" [icon]="status.icon" [busy]="status.busy">{{
+                status.label
+              }}</ui-status-chip>
+              <span class="time">{{ check.dueAt | date: 'MMM d, HH:mm' }}</span>
+              <span class="runs">
+                @for (run of check.runs; track run.auditId) {
+                  <a
+                    matIconButton
+                    [routerLink]="reportOf(run.auditId)"
+                    queryParamsHandling="preserve"
+                    [attr.data-result]="run.resultStatus"
+                    [matTooltip]="runLabel(check, run, $index)"
+                    [attr.aria-label]="'Open ' + runLabel(check, run, $index)"
+                  >
+                    <mat-icon>{{ runIcon(check, run) }}</mat-icon>
+                  </a>
+                }
+              </span>
+              <span class="problem">
+                {{ runsLabel(check) }} runs{{
+                  check.status === 'FAILURE' && check.runs.length < check.plannedRuns ? ', stopped early' : ''
+                }}
+              </span>
+            </li>
+          }
+        </ul>
+        @if (nextCursor()) {
+          <button matButton type="button" [disabled]="loadingChecks()" (click)="loadChecks(nextCursor())">
+            Show more
+          </button>
+        }
+      </section>
+    }
+  } @else if (auditResource.error()) {
+    <ui-empty-state heading="Cron Audit not available" icon="search_off">
+      It may have been deleted, or you may not have access.
+      <a uiEmptyStateActions matButton="outlined" routerLink="/audits/cron" queryParamsHandling="preserve"
+        >All Cron Audits</a
+      >
+    </ui-empty-state>
+  } @else {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading Cron Audit" />
+  }
+</ui-page>

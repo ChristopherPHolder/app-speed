@@ -71,6 +71,12 @@
           </mat-chip-option>
         }
       </mat-chip-listbox>
+
+      <mat-chip-listbox multiple aria-label="Runs of Cron Audits">
+        <mat-chip-option [selected]="includeCronAudits" (selectionChange)="toggleCronAudits($event)">
+          Include Cron Audits
+        </mat-chip-option>
+      </mat-chip-listbox>
     </div>
 
     <div class="progress">
@@ -107,6 +113,9 @@
                 </button>
                 <div class="metadata">
                   <span>{{ measurementLabel(run) }}</span>
+                  @if (run.cronAuditId) {
+                    <ui-status-chip class="cron-badge" tone="neutral" icon="autorenew">Cron Audit</ui-status-chip>
+                  }
                   @if (run.source === 'mcp') {
                     <ui-status-chip
                       class="source-badge"
