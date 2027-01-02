@@ -25,6 +25,8 @@ export class PortalLinks extends Context.Service<
     /** Opens the results of a project audit without an account, while `shareToken` is its current token. */
     readonly shared: (kind: string, auditId: string, shareToken: string) => string;
     readonly history: (projectId: string | null) => string;
+    /** A Cron Audit, or the list of them. */
+    readonly cron: (cronAuditId: string | null, projectId: string) => string;
   }
 >()('@app-speed/audit/core/api-runtime/PortalLinks') {
   static readonly layer = Layer.effect(
@@ -44,6 +46,8 @@ export class PortalLinks extends Context.Service<
           return url.href;
         },
         history: (projectId) => scoped('/audits/history', projectId),
+        cron: (cronAuditId, projectId) =>
+          scoped(cronAuditId === null ? '/audits/cron' : `/audits/cron/${encodeURIComponent(cronAuditId)}`, projectId),
       });
     }),
   );
@@ -98,6 +102,11 @@ export const ListAudits = Tool.make('list_audits', {
     measurementType: Schema.optional(
       Schema.String.annotate({
         description: 'Keeps audits that record this. User-flow audits record `lighthouse` or `trace`.',
+      }),
+    ),
+    includeCronAudits: Schema.optional(
+      Schema.Boolean.annotate({
+        description: 'Also lists the runs of Cron Audits, which are left out by default. See list_cron_audits.',
       }),
     ),
     limit: Schema.optional(Schema.Finite.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100 }))),
@@ -156,6 +165,7 @@ export const AuditMcpToolsLive = AuditMcpToolkit.toLayer(
               search: params.search,
               outcome: params.outcome,
               measurementType: params.measurementType,
+              cron: params.includeCronAudits ? 'include' : undefined,
               limit: params.limit === undefined ? undefined : String(params.limit),
               cursor: params.cursor,
               status: params.status && params.status.length > 0 ? params.status.join(',') : undefined,

@@ -2,13 +2,15 @@ import { Config, Effect, Layer, Option } from 'effect';
 import { McpProtocol, McpServer } from 'effect/ai';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import {
+  type AgentIdentity,
+  authorizedParties,
   clerkFrontendApiUrl,
   Identity,
   type IdentityUnavailable,
   type SignInRequired,
 } from '@app-speed/platform/identity';
 
-import { McpCaller } from './caller';
+import { McpCaller, PORTAL_CLIENT_ID } from './caller';
 
 const scopes = ['profile', 'email'] as const;
 
@@ -44,26 +46,47 @@ const challenge = (metadataUrl: string, error?: { code: string; description: str
   ].join(', ');
 
 /** Maps an authentication failure to an OAuth error response; configuration problems are not client errors. */
-const rejection =
-  (metadataUrl: string, authorization: string | undefined) => (error: SignInRequired | IdentityUnavailable) =>
-    error._tag === 'IdentityUnavailable'
-      ? HttpServerResponse.jsonUnsafe(
-          { error: 'temporarily_unavailable', error_description: error.message },
-          { status: 503, headers: { 'Cache-Control': 'no-store' } },
-        )
-      : HttpServerResponse.jsonUnsafe(
-          { error: 'invalid_token', error_description: error.message },
-          {
-            status: 401,
-            headers: {
-              'Cache-Control': 'no-store',
-              'WWW-Authenticate': challenge(
-                metadataUrl,
-                authorization ? { code: 'invalid_token', description: error.message } : undefined,
-              ),
-            },
+const rejection = (error: SignInRequired | IdentityUnavailable, wwwAuthenticate?: string) =>
+  error._tag === 'IdentityUnavailable'
+    ? HttpServerResponse.jsonUnsafe(
+        { error: 'temporarily_unavailable', error_description: error.message },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      )
+    : HttpServerResponse.jsonUnsafe(
+        { error: 'invalid_token', error_description: error.message },
+        {
+          status: 401,
+          headers: {
+            'Cache-Control': 'no-store',
+            ...(wwwAuthenticate ? { 'WWW-Authenticate': wwwAuthenticate } : {}),
           },
+        },
+      );
+
+/** Runs each request as the caller that `authenticate` verifies, and answers with `reject` when it cannot. */
+const authentication = (
+  authenticate: (
+    identity: Identity['Service'],
+    authorization: string | undefined,
+  ) => Effect.Effect<AgentIdentity, SignInRequired | IdentityUnavailable>,
+  wwwAuthenticate?: (authorization: string | undefined, error: SignInRequired | IdentityUnavailable) => string,
+) =>
+  HttpRouter.middleware<{ provides: McpCaller }>()(
+    Effect.gen(function* () {
+      const identity = yield* Identity;
+      return Effect.fnUntraced(function* <E, R>(
+        httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+      ) {
+        const authorization = (yield* HttpServerRequest.HttpServerRequest).headers['authorization'];
+        return yield* authenticate(identity, authorization).pipe(
+          Effect.matchEffect({
+            onFailure: (error) => Effect.succeed(rejection(error, wwwAuthenticate?.(authorization, error))),
+            onSuccess: (caller) => Effect.provideService(httpEffect, McpCaller, caller),
+          }),
         );
+      });
+    }),
+  );
 
 /**
  * Serves a Streamable HTTP MCP endpoint protected by Clerk OAuth access tokens.
@@ -106,21 +129,10 @@ export const McpHttpLive = <RA, RE, RR>(options: McpHttpOptions<RA, RE, RR>) =>
         { headers: { 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } },
       );
 
-      const Authentication = HttpRouter.middleware<{ provides: McpCaller }>()(
-        Effect.gen(function* () {
-          const identity = yield* Identity;
-          return Effect.fnUntraced(function* <E, R>(
-            httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
-          ) {
-            const authorization = (yield* HttpServerRequest.HttpServerRequest).headers['authorization'];
-            return yield* identity.authenticateAgent(authorization, resource).pipe(
-              Effect.matchEffect({
-                onFailure: (error) => Effect.succeed(rejection(metadataUrl, authorization)(error)),
-                onSuccess: (agent) => Effect.provideService(httpEffect, McpCaller, agent),
-              }),
-            );
-          });
-        }),
+      const Authentication = authentication(
+        (identity, authorization) => identity.authenticateAgent(authorization, resource),
+        (authorization, error) =>
+          challenge(metadataUrl, authorization ? { code: 'invalid_token', description: error.message } : undefined),
       );
 
       const Metadata = Layer.mergeAll(
@@ -143,5 +155,34 @@ export const McpHttpLive = <RA, RE, RR>(options: McpHttpOptions<RA, RE, RR>) =>
       }).pipe(Layer.provide(Authentication.layer));
 
       return Layer.mergeAll(Metadata, Server);
+    }),
+  );
+
+/**
+ * Serves the same tools to the portal, which offers them to agents in the browser through WebMCP.
+ *
+ * It accepts portal sessions and never OAuth tokens, just as `McpHttpLive` accepts OAuth tokens and never sessions.
+ * Only the origins that sessions are issued for (`CLERK_AUTHORIZED_PARTIES`) can call it from a browser.
+ */
+export const McpPortalHttpLive = <RA, RE, RR>(options: McpHttpOptions<RA, RE, RR> & { readonly path: `/${string}` }) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const allowedOrigins = yield* authorizedParties;
+      const Authentication = authentication((identity, authorization) =>
+        Effect.map(identity.authenticate(authorization), (account) => ({
+          account,
+          clientId: PORTAL_CLIENT_ID,
+          scopes: [],
+        })),
+      );
+      return McpServer.layerHttpRequestScoped({
+        name: options.name,
+        version: options.version,
+        instructions: options.instructions,
+        path: options.path,
+        protocols: [McpProtocol.v2026_07_28],
+        allowedOrigins,
+        registrations: options.registrations,
+      }).pipe(Layer.provide(Authentication.layer));
     }),
   );

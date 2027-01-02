@@ -132,6 +132,7 @@ export const historyHandler = (kind: AuditKind | null) =>
         search,
         outcome,
         measurementType,
+        includeCronAudits: request.query.cron === 'include',
         projectId,
       });
 
@@ -141,6 +142,7 @@ export const historyHandler = (kind: AuditKind | null) =>
           auditId: run.id,
           title: run.title,
           measurementTypes: run.measurementTypes,
+          cronAuditId: run.cronAuditId,
           source: run.source,
           clientName: run.clientName,
           status: run.status,

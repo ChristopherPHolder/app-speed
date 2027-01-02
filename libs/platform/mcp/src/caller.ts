@@ -2,7 +2,7 @@ import { Context, Effect, Option, Schema } from 'effect';
 import { McpSchema } from 'effect/ai';
 import type { AccountIdentity, AgentIdentity } from '@app-speed/platform/identity';
 
-/** The verified account and OAuth client behind the current MCP request. Provided by the `/mcp` HTTP middleware. */
+/** The verified account and client behind the current MCP request. Provided by the middleware of each endpoint. */
 export class McpCaller extends Context.Service<McpCaller, AgentIdentity>()('@app-speed/platform/mcp/McpCaller') {}
 
 /**
@@ -28,6 +28,9 @@ export interface McpClient {
   readonly clientName: string;
 }
 
+/** The portal, which passes on the calls of an agent in the browser. It is not an OAuth client. */
+export const PORTAL_CLIENT_ID = 'app-speed-portal';
+
 const knownHosts: ReadonlyArray<readonly [RegExp, string]> = [
   [/(^|\.)claude\.(ai|com)$/, 'Claude'],
   [/(^|\.)anthropic\.com$/, 'Claude'],
@@ -39,6 +42,8 @@ const knownHosts: ReadonlyArray<readonly [RegExp, string]> = [
  * the MCP `clientInfo` name distinguishes clients that share a host, such as Claude Code.
  */
 export const describeMcpClient = (clientId: string, clientInfoName?: string): string => {
+  // Browsers do not tell pages which agent calls their tools.
+  if (clientId === PORTAL_CLIENT_ID) return 'Browser agent';
   const info = clientInfoName?.trim() ?? '';
   if (/claude[\s_-]?code/i.test(info)) return 'Claude Code';
   const host = URL.canParse(clientId) ? new URL(clientId).hostname.toLowerCase() : '';

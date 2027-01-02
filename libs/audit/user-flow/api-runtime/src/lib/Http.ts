@@ -8,7 +8,7 @@ import { AuditNotFoundError } from '@app-speed/audit/core/api-contract';
 import {
   auditRequestAccess,
   auditRequestShareToken,
-  canManageShareLink,
+  canManage,
   isSharedWith,
   RunnerLifecycle,
   scopedHistoryHandler,
@@ -67,7 +67,7 @@ const requireUserFlowRun = Effect.fn('userFlowAudit.requireRun')(function* (id: 
   if (run === null || run.kind !== USER_FLOW_AUDIT_KIND_LITERAL || run.projectId !== (access?.projectId ?? null)) {
     return yield* new AuditNotFoundError({ id });
   }
-  return { run, canShare: canManageShareLink(run, access) };
+  return { run, canShare: canManage(run, access) };
 });
 
 /** Also accepts a share link. Use it only for what such a link may show: the results, never the audit's steps. */
