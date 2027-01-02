@@ -2,6 +2,7 @@
 
 Status: Accepted
 Date: 2026-12-31
+Amended: 2027-01-02, an audit has one type of measurement ([#315](https://github.com/ChristopherPHolder/app-speed/issues/315))
 
 ## Context
 
@@ -16,8 +17,7 @@ Most of what those projects would contain is not specific to a trace. An audit c
 - **measurements**: what is recorded along the way, today Lighthouse navigations, timespans and snapshots
 
 Only the measurements, their results and their viewers differ. A separate kind would duplicate the rest, and again for
-each later addition. It would also make someone maintain the same journey twice to get a Lighthouse result and a trace
-of it, and give the API, MCP tools and CLI a second audit format.
+each later addition. It would also give the API, MCP tools and CLI a second audit format.
 
 ## Decision
 
@@ -32,21 +32,34 @@ it drives a browser through steps:
 
 **Results are typed.** A successful run has one or more results, each with a `type` that selects its viewer. All
 Lighthouse steps in an audit form one `lighthouse` result, as they do today. Each trace range forms one `trace` result
-with its own name. Results are ordered by their first step in the audit.
+with its own name, in the order of its steps.
 
 **The type comes from the steps.** The audit definition has no separate type field that could contradict its steps.
-Scheduling derives the measurement types and stores them with the shared template, so history can show and filter them
+Scheduling derives the measurement type and stores it with the shared template, so history can show and filter it
 without decoding definitions.
+
+**An audit has one type of measurement.** It uses Lighthouse or records traces, never both. To get both for one journey,
+run two audits. This was first decided the other way, and audits could contain both in sequence. That was changed because:
+
+- The two measure under different conditions. By default Lighthouse simulates slow conditions and traces run at full
+  speed, so the results of one audit could not be compared.
+- Each influenced the next, for example through a warm cache.
+- The runner had to restore the throttling of the page after each Lighthouse step, start Lighthouse for audits without
+  Lighthouse steps, and merge two kinds of results.
+
+Audits that were stored with both types can still be opened. Only new audits are checked.
 
 **A trace is its own recording.** `startTrace` and `stopTrace` steps delimit a range. An audit needs at least one
 measurement of any type.
 
 **Throttling belongs to the audit.** CPU and network throttling is a setting of the audit, like its device, and applies
-to every step and measurement. Without it, traces run at full speed and Lighthouse simulates its device preset.
+to every measurement. Without it, traces run at full speed and Lighthouse simulates its device preset. Lighthouse applies
+it itself when it measures, so steps between measurements can run at full speed. In a trace audit the runner applies it
+once, before the first step.
 
-**Measurements run one after another.** Trace ranges cannot be nested or overlap, and cannot contain, or be contained
-in, a Lighthouse measurement. Chrome allows one trace recording at a time and Lighthouse uses it. An audit may contain
-several types in sequence. The portal does not ask for a type up front: measurement steps are added like other steps.
+**Measurements run one after another.** Trace ranges cannot be nested or overlap, because Chrome allows one trace
+recording at a time. An audit may contain several measurements of its type in sequence. The portal does not ask for a type
+up front: measurement steps are added like other steps, and it names the step that does not fit.
 
 **Trace files are stored separately from results.** The runner sends each trace to the API as a compressed file, not
 inside the completion request. A result stores a reference to its file. Traces follow the access rules of their audit
@@ -79,6 +92,7 @@ explain a score.
   it.
 - Earlier steps influence later measurements in the same audit, for example through a warm cache. This already applies
   to Lighthouse user flows.
+- Getting a Lighthouse result and a trace of the same journey takes two audits with the same steps.
 
 ## Implementation
 

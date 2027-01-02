@@ -17,13 +17,17 @@ An audit is a **journey** with **measurements** (see [ADR-0010](adr/ADR-0010-aud
 
 - The journey is the ordered list of steps, such as navigate, click or wait.
 - Measurement steps mark what is recorded along the journey: `lighthouse` steps, or a `trace` between a `startTrace` and
-  a `stopTrace` step. Measurements run one after another and cannot overlap.
+  a `stopTrace` step. An audit uses one of the two, never both. Measurements run one after another and cannot overlap.
 - A successful run has an ordered list of **typed results**. All Lighthouse steps in an audit form one `lighthouse`
   result, and each trace is a `trace` result of its own. The `type` of a result selects how it is stored and which viewer
   shows it.
-- The measurement types of an audit are derived from its steps when it is scheduled and stored with its template.
-- `throttling` in the audit definition sets the network and CPU speed for the whole audit, next to `device`. Without it,
-  Lighthouse simulates the conditions of its device preset and traces run at full speed.
+- The measurement type of an audit is derived from its steps when it is scheduled and stored with its template, as a list
+  with one entry. Audits from before an audit had to choose one type can have both. They can still be opened, because
+  reading an audit does not check this rule.
+- `throttling` in the audit definition sets the network and CPU speed for every measurement, next to `device`. Without it,
+  Lighthouse simulates the conditions of its device preset and traces run at full speed. Lighthouse applies it
+  itself when it measures, so steps between measurements can run at full speed. A trace audit is throttled from start to
+  end.
 
 ## Goals
 
@@ -82,7 +86,7 @@ Pull-based runner orchestration with a dedicated `RunnerManager`.
 
 These records are implemented across `libs/audit/core/persistence` and `libs/audit/user-flow/persistence`.
 
-- `AuditTemplate` stores shared template identity, feature kind and measurement types; user-flow definitions live in a one-to-one subtype.
+- `AuditTemplate` stores shared template identity, feature kind and measurement type; user-flow definitions live in a one-to-one subtype.
 - `AuditRun` tracks status and timestamps.
 - `AuditResult` stores terminal status and generic error data.
 - `UserFlowAuditResult` references its shared result one-to-one and stores Lighthouse result/report record keys.

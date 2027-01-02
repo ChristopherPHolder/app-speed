@@ -5,7 +5,7 @@ description: Audit a website's loading and interaction performance with App Spee
 
 # Performance audit with App Speed
 
-App Speed runs user flows in a real browser and measures them with Lighthouse, Chrome traces or both. Use the
+App Speed runs user flows in a real browser and measures them with Lighthouse or records Chrome traces. Use the
 `app-speed` MCP tools; the first call opens a browser sign-in if the account is not connected yet.
 
 ## 1. Choose where the audit belongs
@@ -21,15 +21,17 @@ to use, and mention that omitting it puts the audit in Public View, where anyone
 - Interaction: `startTimespan`, the interaction steps (`click`, `change`, `keyDown`/`keyUp`, `scroll`,
   `waitForElement`, …), then `endTimespan`.
 - Current state: `snapshot`.
-- Chrome trace: `startTrace`, the steps to record, `stopTrace`. A trace cannot overlap another trace or a Lighthouse
-  measurement. Use it when someone wants to inspect the waterfall and flame chart, not for scores.
+- Chrome trace: `startTrace`, the steps to record, `stopTrace`. Traces cannot overlap. Use them when someone wants to
+  inspect the waterfall and flame chart, not for scores.
+
+An audit has Lighthouse steps or traces, never both. To get both for one flow, schedule two audits.
 
 These steps are `{ "type": "customStep", "step": "<name>" }`. Interaction steps use the Chrome DevTools
 Recorder format, for example `{ "type": "click", "selectors": [["#checkout"]], "offsetX": 1, "offsetY": 1 }`.
 Prefer stable selectors (ids, `aria/` selectors) and keep flows short. Default to `mobile` unless asked otherwise.
 
-`throttling` is `{ latencyMs, downloadKbps, uploadKbps, cpuSlowdown }` and applies to the whole audit. 0 means no limit
-and `cpuSlowdown: 1` no slowdown. Without it, Lighthouse simulates its device preset and traces run at full speed.
+`throttling` is `{ latencyMs, downloadKbps, uploadKbps, cpuSlowdown }` and applies to every measurement. 0 means no
+limit and `cpuSlowdown: 1` no slowdown. Without it, Lighthouse simulates its device preset and traces run at full speed.
 
 ## 3. Wait for the result
 
