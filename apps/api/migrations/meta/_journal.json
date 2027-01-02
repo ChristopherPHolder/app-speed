@@ -78,6 +78,13 @@
       "when": 1798813426241,
       "tag": "0010_audit_run_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798883737719,
+      "tag": "0011_cron_audits",
+      "breakpoints": true
     }
   ]
 }

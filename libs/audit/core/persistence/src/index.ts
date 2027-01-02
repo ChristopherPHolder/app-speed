@@ -2,6 +2,16 @@ export { AuditRepo, AuditRunIdSchema } from './lib/audit-repo';
 export type { AuditRunId } from './lib/audit-repo';
 export { AuditRepoLive } from './lib/audit-repo-live';
 export { AuditHistoryRepo } from './lib/audit-history-repo';
+export { CronAuditRepo } from './lib/cron-audit-repo';
+export { CronAuditRepoLive, SqliteCronAuditRepoLive } from './lib/cron-audit-repo-live';
+export type {
+  CronAuditRecord,
+  CronCheckOutcome,
+  CronCheckWithMetrics,
+  CronCheckWithSamples,
+  CronPauseReason,
+  NewCronAudit,
+} from './lib/cron-audit-record';
 export { AuditHistoryRepoLive } from './lib/audit-history-repo-live';
 export {
   AuditRunListCursorSchema,

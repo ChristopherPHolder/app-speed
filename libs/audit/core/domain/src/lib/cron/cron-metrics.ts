@@ -56,9 +56,12 @@ const metricKey = ({ stepIndex, stepName, metric }: MetricValue) => JSON.stringi
  * left out, so that it shows as a gap. `representative` is the index of the sample that is closest to all medians.
  */
 export const summarizeSamples = (planned: number, samples: ReadonlyArray<ReadonlyArray<MetricValue>>) => {
-  const byMetric = Map.groupBy(
-    samples.flatMap((values, sample) => values.map((value) => ({ ...value, sample }))),
-    metricKey,
+  const byMetric = new Map<string, Array<MetricValue & { readonly sample: number }>>();
+  samples.forEach((values, sample) =>
+    values.forEach((value) => {
+      const key = metricKey(value);
+      byMetric.set(key, [...(byMetric.get(key) ?? []), { ...value, sample }]);
+    }),
   );
   const distances = samples.map(() => 0);
   const metrics: MetricSummary[] = [];

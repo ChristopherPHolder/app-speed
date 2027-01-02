@@ -14,6 +14,9 @@ export {
   auditStatusEnum,
   auditTemplateTable,
   auditResultStatusEnum,
+  cronAuditCheckTable,
+  cronAuditMetricTable,
+  cronAuditTable,
 } from '../../../../libs/audit/core/persistence/src/lib/schema';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 export {
