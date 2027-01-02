@@ -15,6 +15,8 @@ export default defineConfig(() => ({
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    // The first test that opens a lazy page also compiles it, which takes about 5 seconds in CI.
+    testTimeout: 20_000,
     reporters: ['default'],
     coverage: {
       reportsDirectory: '../../coverage/apps/portal',
