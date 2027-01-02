@@ -89,6 +89,8 @@ These records are implemented across `libs/audit/core/persistence` and `libs/aud
 - `AuditTemplate` stores shared template identity, feature kind and measurement type; user-flow definitions live in a one-to-one subtype.
 - `AuditRun` tracks status and timestamps.
 - `AuditResult` stores terminal status and generic error data.
+- `CronAudit` stores the schedule and state of a repeated audit. `CronCheck` is one scheduled execution, and links its
+  runs. `CronCheckMetric` holds the median, lowest and highest value of each metric per step.
 - `UserFlowAuditResult` references its shared result one-to-one and stores Lighthouse result/report record keys.
 - `Runner` tracks active runners and heartbeats.
 
@@ -126,6 +128,20 @@ All client communication is HTTP, with SSE for progress. This keeps the browser 
 - The summary, progress, result, report and trace endpoints accept the token in the `x-share-token` header instead of an
   account. See [ADR-0011](adr/ADR-0011-audit-share-links.md).
 - AI clients use the MCP tools `share_user_flow_audit` and `stop_sharing_user_flow_audit`.
+
+### Cron Audits
+
+A Cron Audit repeats an audit and charts its metrics. See [ADR-0012](adr/ADR-0012-cron-audits.md). Every endpoint needs
+a project, and changing one needs a workspace admin or its creator.
+
+- `GET /api/audits/cron` lists the Cron Audits of the project, with their last check and the metrics that changed.
+- `POST /api/audits/cron` takes `{ auditId, intervalHours, samples, pauseAfterFailures }` and returns `{ cronAuditId }`.
+  The audit must be a successful Lighthouse audit of the project.
+- `GET`, `PATCH` and `DELETE /api/audits/cron/:id` read, change and delete one. `PATCH` accepts settings or the `auditId`
+  of another journey.
+- `POST /api/audits/cron/:id/pause` and `/resume`. Resuming starts a check.
+- `GET /api/audits/cron/:id/series?step=&days=` returns the values of one step over 7, 30 or 90 days.
+- `GET /api/audits/cron/:id/checks?cursor=` returns the checks with their runs, newest first.
 
 ### Progress Stream (SSE)
 
@@ -219,6 +235,7 @@ The Angular app uses HTTP for submission and SSE for status updates.
 - Progress: SSE `GET /api/audits/user-flow/:id/events`.
 - Result: HTTP `GET /api/audits/user-flow/:id/result`.
 - Canonical portal lifecycle/result page: `/audits/user-flow/:id`.
+- Cron Audits: `/audits/cron` and `/audits/cron/:id`, from `libs/audit/core/feature-cron`.
 
 ## Failure Handling
 
@@ -226,6 +243,7 @@ The Angular app uses HTTP for submission and SSE for status updates.
 - Result cannot be reported: the runner retries, then reports a failure instead, and continues with the queue.
 - Runner crash, redeployment or lost connection: the API fails runs that are still `IN_PROGRESS` 15 minutes after they
   started. Runs are not retried automatically. Queued runs stay `SCHEDULED` for the next runner.
+- Repeated failures of a Cron Audit: it pauses itself after the configured number of failed checks in a row.
 - Duplicate results: `completeRun` should be idempotent for a run id.
 
 ## Observability

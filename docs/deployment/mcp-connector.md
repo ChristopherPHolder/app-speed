@@ -21,6 +21,22 @@ Forward the `Authorization`, `Mcp-Session-Id`, `MCP-Protocol-Version`, `Mcp-Meth
 headers, and the `WWW-Authenticate` and `Mcp-Session-Id` response headers. Do not buffer `text/event-stream`
 responses.
 
+`/api/mcp` serves the same tools to the signed-in portal. It uses the existing `/api` route and needs the same request
+headers.
+
+## WebMCP
+
+In browsers with WebMCP, the signed-in portal registers the tools of the MCP server for the agent in the browser
+([ADR-0013](../adr/ADR-0013-agent-parity.md)). Chrome has it in an origin trial, so visitors need either the browser flag
+or a token for the origin:
+
+1. Register `https://appspeed.dev` for the WebMCP trial at https://developer.chrome.com/origintrials. Only the owner of
+   the domain can do this.
+2. Save the token as the repository variable `PORTAL_WEBMCP_ORIGIN_TRIAL_TOKEN` and deploy the portal. The token is
+   public and only works on that origin.
+
+Renew the token before it expires. Without one, nothing else is affected.
+
 ## Clerk production instance
 
 The authorization server is the Clerk Frontend API derived from `CLERK_PUBLISHABLE_KEY` (for example
