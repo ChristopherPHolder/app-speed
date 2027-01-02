@@ -115,7 +115,9 @@ const wholeNumber = Validators.pattern(/^\d+$/);
               [min]="failures.minimum"
               [max]="failures.maximum"
             />
-            <span matTextSuffix>{{ form.value.pauseAfterFailures === 1 ? 'failure' : 'failures in a row' }}</span>
+            <span matTextSuffix class="unit">{{
+              form.value.pauseAfterFailures === 1 ? 'failure' : 'failures in a row'
+            }}</span>
             @if (settings(); as settings) {
               <mat-hint>{{ pauseHint(settings) }}</mat-hint>
             }
@@ -155,6 +157,9 @@ const wholeNumber = Validators.pattern(/^\d+$/);
     }
     mat-button-toggle {
       flex: 1;
+    }
+    .unit {
+      white-space: nowrap;
     }
     .field {
       display: grid;

@@ -175,4 +175,40 @@ describe('full local audit system', () => {
       });
     });
   });
+
+  it('repeats a project audit and shows the first check', function () {
+    this.timeout(600_000);
+    const fixtureBaseUrl = Cypress.env('fixtureBaseUrl');
+    action({ action: 'createWorkspace', name: 'Repeating' }).then(({ id: workspaceId }) => {
+      overview().then(({ workspaces }) => {
+        const projectId = workspaces.find((workspace) => workspace.id === workspaceId)?.projects[0].id ?? '';
+        cy.request<{ auditId: string }>({
+          method: 'POST',
+          url: '/api/audits/user-flow/schedule',
+          headers: { authorization: 'Bearer e2e-admin', 'x-project-id': projectId },
+          body: { ...auditDraft(fixtureBaseUrl), title: 'Repeated fixture audit' },
+        }).then(({ body: { auditId } }) => {
+          visitAs(`/audits/user-flow/${auditId}?projectId=${projectId}`);
+          cy.contains('button', 'Repeat', { timeout: 240_000 }).click();
+          cy.get('mat-dialog-container').should('contain.text', '365 runs a month').contains('button', 'Start').click();
+
+          cy.location('pathname').should('match', /^\/audits\/cron\/[0-9a-f-]+$/);
+          cy.contains('h1', 'Repeated fixture audit').should('be.visible');
+          cy.contains('3 of 3 runs', { timeout: 300_000 }).should('be.visible');
+          cy.get('lib-cron-audit-page [role="slider"]').should('have.attr', 'aria-valuetext').and('match', /\d/);
+          cy.contains('a', 'Open report').click();
+          cy.get('ui-audit-summary .score-container', { timeout: 30_000 }).should('be.visible').and('not.be.empty');
+
+          // The runs of the check don't crowd the history.
+          cy.intercept('GET', /\/api\/audits\/history\?.*cron=include/).as('history');
+          visitAs(`/audits/history?projectId=${projectId}`);
+          cy.get('.audit-row').should('have.length', 1);
+          cy.contains('mat-chip-option button', 'Include Cron Audits').click();
+          cy.wait('@history');
+          cy.get('.audit-row').should('have.length', 4);
+          action({ action: 'deleteWorkspace', workspaceId });
+        });
+      });
+    });
+  });
 });

@@ -89,15 +89,18 @@ export const Error: Story = {
   },
 };
 
+const checkoutRun: AuditRunSummary = {
+  ...sampleRuns[2],
+  title: 'Checkout journey',
+  measurementTypes: ['lighthouse'],
+  cronAuditId: 'cron-1',
+};
+
 /** Runs of Cron Audits carry a mark, because they stand between the audits people started. */
 export const WithCronAudits: Story = {
   args: {
     includeCronAudits: true,
-    runs: [
-      sampleRuns[0],
-      { ...sampleRuns[2], auditId: 'audit-004', measurementTypes: ['lighthouse'], cronAuditId: 'cron-1' },
-      { ...sampleRuns[2], auditId: 'audit-005', measurementTypes: ['lighthouse'], cronAuditId: 'cron-1' },
-    ],
+    runs: [sampleRuns[0], { ...checkoutRun, auditId: 'audit-004' }, { ...checkoutRun, auditId: 'audit-005' }],
   },
 };
 
