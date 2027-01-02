@@ -78,6 +78,7 @@ it('stores measurement types and typed results in Postgres', async () => {
 
         const expected = { status: 'SUCCESS', results: [lighthouse] };
         expect(yield* complete({ results: [lighthouse] })).toEqual(expected);
+        // An audit from before it had to choose one type.
         const mixed = { results: [trace, lighthouse] };
         expect(yield* complete(mixed)).toEqual({ status: 'SUCCESS', ...mixed });
         expect(yield* complete({ results: [trace] })).toEqual({ status: 'SUCCESS', results: [trace] });
@@ -92,7 +93,6 @@ it('stores measurement types and typed results in Postgres', async () => {
           title: 'Traced',
           device: 'mobile',
           steps: [
-            { type: 'customStep', step: 'snapshot' },
             { type: 'customStep', step: 'startTrace' },
             { type: 'customStep', step: 'stopTrace' },
           ],
@@ -105,8 +105,15 @@ it('stores measurement types and typed results in Postgres', async () => {
           );
         expect(yield* measuring('trace')).toEqual([traced]);
         expect((yield* measuring('lighthouse')).length).toBeGreaterThan(1);
-        expect(yield* measuring('lighthouse')).toContain(traced);
+        expect(yield* measuring('lighthouse')).not.toContain(traced);
         expect(yield* measuring('race')).toEqual([]);
+
+        // Older audits with both types stay under both filters.
+        yield* Effect.promise(() =>
+          client.exec(`UPDATE audit_templates SET measurement_types = '["lighthouse","trace"]' WHERE title = 'Traced'`),
+        );
+        expect(yield* measuring('trace')).toEqual([traced]);
+        expect(yield* measuring('lighthouse')).toContain(traced);
       }).pipe(Effect.provide(InstalledAuditFeaturesLive.pipe(Layer.provideMerge(repos)))),
     );
 

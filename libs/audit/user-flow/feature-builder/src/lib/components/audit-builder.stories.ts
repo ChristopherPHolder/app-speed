@@ -79,16 +79,15 @@ export const TraceWithoutThrottling: Story = {
   args: { initialAudit: { ...TRACE_AUDIT, throttling: undefined }, modifying: true, collapseSteps: true },
 };
 
-/** Without throttling, Lighthouse and traces measure under different conditions, which the default says. */
+/** An audit has Lighthouse steps or traces. Run audit was selected with both: the bar names the step to change. */
 export const LighthouseAndTrace: Story = {
   args: {
-    initialAudit: {
-      ...TRACE_AUDIT,
-      throttling: undefined,
-      steps: [...TRACE_AUDIT.steps, { type: 'customStep', step: 'snapshot' }],
-    },
+    initialAudit: { ...TRACE_AUDIT, steps: [...TRACE_AUDIT.steps, { type: 'customStep', step: 'snapshot' }] },
     modifying: true,
     collapseSteps: true,
+  },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLButtonElement>('.submit-btn')?.click();
   },
 };
 

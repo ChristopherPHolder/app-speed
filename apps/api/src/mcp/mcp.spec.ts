@@ -20,6 +20,7 @@ import {
   SqliteUserFlowAuditRepoLive,
   SqliteUserFlowAuditSchedulerLive,
   UserFlowAuditRepo,
+  UserFlowAuditScheduler,
 } from '@app-speed/audit/user-flow/persistence';
 
 import { McpLive } from './Mcp';
@@ -647,5 +648,30 @@ describe('App Speed MCP server', () => {
     const message = await read(response);
     expect(message.result?.isError, JSON.stringify(message)).toBe(false);
     expect(message.result.structuredContent).toMatchObject({ account: { id: 'member' } });
+  });
+
+  it('rejects an audit with Lighthouse steps and traces, but still returns one that was stored before', async () => {
+    const mixed = {
+      title: 'Both types',
+      device: 'mobile',
+      steps: [
+        { type: 'customStep', step: 'snapshot' },
+        { type: 'customStep', step: 'startTrace' },
+        { type: 'customStep', step: 'stopTrace' },
+      ],
+    } as const;
+    await expect(
+      call('admin', 'schedule_user_flow_audit', { audit: mixed }).then((result) => {
+        if (result.isError) throw new Error(result.content[0]?.text);
+      }),
+    ).rejects.toThrow('Step 2: Lighthouse steps and traces need separate audits');
+
+    const auditId = await runtime.runPromise(
+      Effect.gen(function* () {
+        const scheduler = yield* UserFlowAuditScheduler;
+        return yield* scheduler.schedule(mixed);
+      }),
+    );
+    expect(await ok('admin', 'get_user_flow_audit', { auditId })).toMatchObject({ audit: mixed });
   });
 });

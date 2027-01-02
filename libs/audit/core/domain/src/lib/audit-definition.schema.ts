@@ -19,7 +19,7 @@ export const AuditDefinitionBaseSchema = Schema.Struct({
   title: Schema.NonEmptyString,
   device: DeviceSchema,
   timeout: AuditTimeoutSchema,
-  /** Applies to the whole audit. Without it, Lighthouse simulates its device preset and traces are not throttled. */
+  /** Applies to every measurement. Without it, Lighthouse simulates its device preset and traces are not throttled. */
   throttling: Schema.optional(ThrottlingSchema),
 });
 

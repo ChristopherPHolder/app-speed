@@ -30,13 +30,12 @@ export const THROTTLING_PRESETS: readonly ThrottlingPreset[] = [
 ];
 
 /**
- * Says what an audit without throttling does. Lighthouse simulates the preset of the device and traces run at full
- * speed, so for an audit that only records traces there is no default: it is the same as the preset `none`.
+ * Says what an audit without throttling does. Lighthouse simulates the preset of the device. Traces run at full speed,
+ * which is the preset `none`, so they have no default.
  */
-export const describeDefault = (device: DeviceType, measurements: readonly MeasurementType[]): string | null => {
-  const lighthouse = measurements.includes('lighthouse');
-  if (measurements.includes('trace')) return lighthouse ? 'Default (traces full speed, Lighthouse simulated)' : null;
-  if (!lighthouse) return 'Default';
+export const describeDefault = (device: DeviceType, measures: MeasurementType | null): string | null => {
+  if (measures === 'trace') return null;
+  if (measures === null) return 'Default';
   return `Lighthouse default (${device === 'mobile' ? 'Slow 4G, 4× slower CPU' : '10 Mbps'})`;
 };
 

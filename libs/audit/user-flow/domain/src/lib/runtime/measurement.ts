@@ -1,11 +1,8 @@
 import { Match, Schema } from 'effect';
 
-import type { UserFlowAuditDefinition } from '../audit.schema';
 import { ThrottlingSchema } from '@app-speed/audit/core/domain';
-import { UserflowStepSchema } from '../lighthouse-userflow/lighthouse-userflow-step';
-import { StartTraceStepSchema } from '../trace/trace-step';
 
-/** What an audit can record along its journey. The type of a result selects how it is stored and shown. */
+/** An audit measures its journey with one of these. The type of a result selects how it is stored and shown. */
 export const MeasurementTypeSchema = Schema.Literals(['lighthouse', 'trace']);
 export type MeasurementType = typeof MeasurementTypeSchema.Type;
 
@@ -51,15 +48,3 @@ export const withoutFiles: (result: CompletedMeasurement) => MeasurementResult =
       trace: (trace): MeasurementResult => trace,
     }),
   );
-
-const isLighthouseStep = Schema.is(UserflowStepSchema);
-const isTraceStart = Schema.is(StartTraceStepSchema);
-
-/** The measurement types of a journey, ordered by their first step. */
-export const measurementTypes = (steps: UserFlowAuditDefinition['steps']): ReadonlyArray<MeasurementType> => [
-  ...new Set(
-    steps.flatMap((step): MeasurementType[] =>
-      isLighthouseStep(step) ? ['lighthouse'] : isTraceStart(step) ? ['trace'] : [],
-    ),
-  ),
-];

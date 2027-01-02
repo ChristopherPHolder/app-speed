@@ -67,13 +67,12 @@ describe('ThrottlingFieldsComponent', () => {
   });
 
   it.each([
-    ['mobile', ['lighthouse'], 'Lighthouse default (Slow 4G, 4× slower CPU)'],
-    ['desktop', ['lighthouse'], 'Lighthouse default (10 Mbps)'],
-    ['mobile', ['trace', 'lighthouse'], 'Default (traces full speed, Lighthouse simulated)'],
-    ['mobile', ['trace'], null],
-    ['mobile', [], 'Default'],
-  ] as const)('describes the default on %s for %j', (device, measurements, label) => {
-    expect(describeDefault(device, measurements)).toBe(label);
+    ['mobile', 'lighthouse', 'Lighthouse default (Slow 4G, 4× slower CPU)'],
+    ['desktop', 'lighthouse', 'Lighthouse default (10 Mbps)'],
+    ['mobile', 'trace', null],
+    ['mobile', null, 'Default'],
+  ] as const)('describes the default on %s for %s', (device, measures, label) => {
+    expect(describeDefault(device, measures)).toBe(label);
   });
 
   it('starts custom values from the preset that was selected', () => {

@@ -61,7 +61,7 @@ class DriverState extends Context.Service<
 }
 
 const measured: Partial<Record<Scenario, ReadonlyArray<CompletedMeasurement>>> = {
-  traces: [trace('Home'), trace('Checkout'), lighthouse],
+  traces: [trace('Home'), trace('Checkout')],
   'replay failure with traces': [trace('Home')],
   'nothing measured': [],
 };
@@ -208,7 +208,6 @@ describe('executeUserFlowAudit trace files', () => {
         assert.deepEqual(results, [
           { ...trace('Home'), file: 'audit-1/trace-1.json.gz' },
           { ...trace('Checkout'), file: 'audit-1/trace-2.json.gz' },
-          lighthouse,
         ]);
       }),
     );
@@ -229,10 +228,7 @@ describe('executeUserFlowAudit trace files', () => {
           assert.deepEqual(result.failure, {
             name: 'AuditFileError',
             message: 'The trace is too large.',
-            partialResults: [
-              { ...trace('Checkout'), file: 'stored' },
-              { type: 'lighthouse', flowResult: { name: 'Navigation audit', steps: [] } },
-            ],
+            partialResults: [{ ...trace('Checkout'), file: 'stored' }],
           });
       }),
     );

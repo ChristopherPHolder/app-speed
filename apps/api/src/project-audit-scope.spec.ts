@@ -387,4 +387,27 @@ describe('project audit isolation over HTTP', () => {
     expect((await request(`user-flow/${privateId}/result`)).status).toBe(404);
     expect(await history()).toEqual([publicId]);
   });
+
+  it('rejects an audit with Lighthouse steps and traces, but still opens one that was stored before', async () => {
+    const mixed = {
+      title: 'Both types',
+      device: 'mobile',
+      steps: [
+        { type: 'customStep', step: 'snapshot' },
+        { type: 'customStep', step: 'startTrace' },
+        { type: 'customStep', step: 'stopTrace' },
+      ],
+    } as const;
+    expect((await request('user-flow/schedule', undefined, undefined, mixed)).status).toBe(400);
+
+    const stored = await runtime.runPromise(
+      Effect.gen(function* () {
+        const scheduler = yield* UserFlowAuditScheduler;
+        return yield* scheduler.schedule(mixed);
+      }),
+    );
+    const response = await request(`user-flow/${stored}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ audit: mixed });
+  });
 });

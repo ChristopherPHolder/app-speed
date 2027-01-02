@@ -10,11 +10,7 @@ import {
   type AuditTemplateId,
   QueryError,
 } from '@app-speed/audit/core/persistence';
-import {
-  measurementTypes,
-  USER_FLOW_AUDIT_KIND,
-  type UserFlowAuditDefinition,
-} from '@app-speed/audit/user-flow/domain';
+import { measurementType, USER_FLOW_AUDIT_KIND, type UserFlowAuditDefinition } from '@app-speed/audit/user-flow/domain';
 
 import { userFlowAuditTemplateTable } from './schema';
 
@@ -35,6 +31,7 @@ const schedule = Effect.fn('db.userFlowAudit.schedule')(function* (
   origin: AuditOrigin = { source: 'portal', accountId: null },
 ) {
   const db = yield* DbClient;
+  const type = measurementType(definition.steps);
   const now = new Date(yield* Clock.currentTimeMillis);
   const templateId = randomUUID() as AuditTemplateId;
   const runId = randomUUID() as AuditRunId;
@@ -55,7 +52,7 @@ const schedule = Effect.fn('db.userFlowAudit.schedule')(function* (
         id: templateId,
         kind: USER_FLOW_AUDIT_KIND,
         title: definition.title,
-        measurementTypes: measurementTypes(definition.steps),
+        measurementTypes: type === null ? [] : [type],
         createdAt: now,
         updatedAt: now,
       });

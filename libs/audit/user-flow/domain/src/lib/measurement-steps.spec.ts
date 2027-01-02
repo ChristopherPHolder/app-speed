@@ -1,17 +1,31 @@
 import { Schema } from 'effect';
 import { describe, expect, it } from 'vitest';
 
-import { PuppeteerReplayUserflowRunnerSchema, UserFlowAuditDefinitionSchema } from './audit.schema';
-import { measurementProblem } from './measurement-steps';
+import {
+  PuppeteerReplayUserflowRunnerSchema,
+  StoredUserFlowAuditDefinitionSchema,
+  UserFlowAuditDefinitionSchema,
+} from './audit.schema';
+import { measurementProblem, measurementType } from './measurement-steps';
 
 const steps = (...names: ReadonlyArray<string>) =>
   names.map((name) => (name === 'navigate' ? { type: name } : { type: 'customStep', step: name }));
+
+describe('measurementType', () => {
+  it.each([
+    [['startNavigation', 'navigate', 'endNavigation', 'snapshot'], 'lighthouse'],
+    [['navigate', 'startTrace', 'stopTrace'], 'trace'],
+    [['navigate', 'clearCache'], null],
+  ])('derives the type of %j', (names, type) => {
+    expect(measurementType(steps(...names))).toBe(type);
+  });
+});
 
 describe('measurementProblem', () => {
   it.each([
     [['startTrace', 'navigate', 'stopTrace']],
     [['startTrace', 'stopTrace', 'startTrace', 'stopTrace']],
-    [['startNavigation', 'navigate', 'endNavigation', 'startTrace', 'stopTrace', 'snapshot']],
+    [['startNavigation', 'navigate', 'endNavigation', 'startTimespan', 'endTimespan', 'snapshot']],
   ])('accepts %j', (names) => {
     expect(measurementProblem(steps(...names))).toBeNull();
   });
@@ -19,13 +33,11 @@ describe('measurementProblem', () => {
   it.each([
     [['navigate'], 'Add an audit step or a trace'],
     [['navigate', 'startTrace', 'navigate'], 'Step 2: add a step that stops this trace'],
-    [['snapshot', 'stopTrace'], 'Step 2: there is no trace to stop'],
+    [['navigate', 'stopTrace'], 'Step 2: there is no trace to stop'],
     [['startTrace', 'startTrace', 'stopTrace'], 'Step 2: stop the trace from step 1 before starting another'],
-    [['startTrace', 'snapshot', 'stopTrace'], 'Step 2: stop the trace from step 1 before measuring with Lighthouse'],
-    [
-      ['startTimespan', 'startTrace', 'stopTrace', 'endTimespan'],
-      'Step 2: end the Lighthouse measurement from step 1 before starting a trace',
-    ],
+    [['startTrace', 'snapshot', 'stopTrace'], 'Step 2: Lighthouse steps and traces need separate audits'],
+    [['startTrace', 'stopTrace', 'snapshot'], 'Step 3: Lighthouse steps and traces need separate audits'],
+    [['snapshot', 'navigate', 'startTrace', 'stopTrace'], 'Step 3: Lighthouse steps and traces need separate audits'],
   ])('explains why %j cannot run', (names, problem) => {
     expect(measurementProblem(steps(...names))).toBe(problem);
   });
@@ -58,7 +70,15 @@ describe('audits with a trace', () => {
     });
   });
 
-  it('report overlapping measurements when the definition is read', () => {
+  it('cannot be scheduled with Lighthouse steps, but are still read when they were', () => {
+    const mixed = { ...audit, steps: [...audit.steps, { type: 'customStep', step: 'snapshot' }] };
+    expect(() => Schema.decodeUnknownSync(UserFlowAuditDefinitionSchema)(mixed)).toThrow(
+      'Step 4: Lighthouse steps and traces need separate audits',
+    );
+    expect(Schema.decodeUnknownSync(StoredUserFlowAuditDefinitionSchema)(mixed)).toEqual(mixed);
+  });
+
+  it('report a trace that is not stopped', () => {
     expect(() =>
       Schema.decodeUnknownSync(UserFlowAuditDefinitionSchema)({ ...audit, steps: audit.steps.slice(0, 2) }),
     ).toThrow('Step 1: add a step that stops this trace');

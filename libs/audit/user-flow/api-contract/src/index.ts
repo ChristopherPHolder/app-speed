@@ -1,7 +1,7 @@
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema } from 'effect/http-api';
 import { Schema } from 'effect';
 
-import { UserFlowAuditDefinitionSchema } from '@app-speed/audit/user-flow/domain';
+import { StoredUserFlowAuditDefinitionSchema, UserFlowAuditDefinitionSchema } from '@app-speed/audit/user-flow/domain';
 import {
   AuditId,
   AuditNotFoundError,
@@ -20,7 +20,7 @@ export const findUserFlowAuditByIdEndpoint = HttpApiEndpoint.get('findUserFlowAu
   params: { id: AuditId },
   success: Schema.Struct({
     status: AuditRunStatusSchema,
-    audit: UserFlowAuditDefinitionSchema,
+    audit: StoredUserFlowAuditDefinitionSchema,
     auditQueuePosition: Schema.Number,
     /** Token of the audit's share link, or `null` while it is not shared. */
     shareToken: Schema.NullOr(Schema.String),
