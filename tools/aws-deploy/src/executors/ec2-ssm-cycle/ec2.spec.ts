@@ -308,6 +308,80 @@ describe('ec2-ssm-cycle ec2 helpers', () => {
     }
   });
 
+  const runningInstance = (health: string, statesAfterStop: string[] = []) => {
+    const sent: string[] = [];
+    let stopped = false;
+    const send = vi.fn(async (command: unknown) => {
+      if (command instanceof DescribeInstancesCommand) {
+        const name = stopped ? statesAfterStop.shift() : 'running';
+        return { Reservations: [{ Instances: [{ InstanceId: 'i-123', State: { Name: name } }] }] };
+      }
+      if (command instanceof DescribeInstanceStatusCommand)
+        return {
+          InstanceStatuses: [
+            { InstanceId: 'i-123', InstanceStatus: { Status: health }, SystemStatus: { Status: 'ok' } },
+          ],
+        };
+      if (command instanceof GetConsoleOutputCommand)
+        return { Output: 'login: 10.0.0.1\nOut of memory: Killed process 42 (chrome)\n' };
+      if (command instanceof StopInstancesCommand) {
+        stopped = true;
+        sent.push('stop');
+        return {};
+      }
+      if (command instanceof StartInstancesCommand) {
+        sent.push('start');
+        return {};
+      }
+      throw new Error(`Unexpected command: ${String(command)}`);
+    });
+    return { client: { send } as unknown as EC2Client, sent };
+  };
+
+  it('leaves a healthy running instance alone', async () => {
+    const { client, sent } = runningInstance('ok');
+    await expect(Effect.runPromise(startInstanceIfNeeded(client, 'eu-central-1', 'i-123', 60_000))).resolves.toEqual({
+      startedByExecutor: false,
+    });
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ['it stopped', ['stopping', 'stopped']],
+    ['the API already started it again', ['stopping', 'pending']],
+  ])('restarts an impaired instance and keeps it running when %s', async (_, states) => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const { client, sent } = runningInstance('impaired', states);
+      waitUntilInstanceRunningMock.mockResolvedValue({ state: 'SUCCESS' } as never);
+      const result = Effect.runPromise(startInstanceIfNeeded(client, 'eu-central-1', 'i-123', 60_000));
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(result).resolves.toEqual({ startedByExecutor: false });
+      expect(sent).toEqual(['stop', 'start']);
+      const logged = log.mock.calls.flat().join(' ');
+      expect(logged).toContain('Out of memory: Killed process 42');
+      expect(logged).not.toContain('10.0.0.1');
+    } finally {
+      log.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails when an impaired instance does not stop', async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, sent } = runningInstance('impaired', Array(20).fill('stopping'));
+      const result = Effect.runPromise(startInstanceIfNeeded(client, 'eu-central-1', 'i-123', 60_000));
+      const failure = expect(result).rejects.toThrow('Instance i-123 did not stop within 60000ms');
+      await vi.advanceTimersByTimeAsync(61_000);
+      await failure;
+      expect(sent).toEqual(['stop']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('waits for stop completion after issuing StopInstancesCommand', async () => {
     const send = vi.fn().mockImplementation(async (command: unknown) => {
       if (command instanceof StopInstancesCommand) {

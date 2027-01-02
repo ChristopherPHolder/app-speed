@@ -30,6 +30,10 @@ type InstanceDiagnostics = {
 };
 
 const BOOTSTRAP_POLL_INTERVAL_MS = 5000;
+const RESTART_POLL_INTERVAL_MS = 5000;
+/** Lines of the console that explain a freeze. The rest stays out of the log, because CI logs are public. */
+const FREEZE_CAUSE =
+  /out of memory|oom-kill|killed process|kernel panic|blocked for more than|soft lockup|i\/o error|no space left/i;
 const toWaitSeconds = (timeoutMs: number): number => Math.max(1, Math.ceil(timeoutMs / 1000));
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -139,16 +143,14 @@ const looksBase64 = (value: string): boolean => {
   return normalized.length > 0 && normalized.length % 4 === 0 && /^[A-Za-z0-9+/=]+$/.test(normalized);
 };
 
-const toConsoleOutputExcerpt = (output: string | undefined): string | undefined => {
-  if (!output) {
-    return undefined;
-  }
-
-  const decoded = looksBase64(output) ? Buffer.from(output, 'base64').toString('utf8') : output;
-  const lines = decoded
+const toConsoleLines = (output: string | undefined): string[] =>
+  (output && looksBase64(output) ? Buffer.from(output, 'base64').toString('utf8') : (output ?? ''))
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
+
+const toConsoleOutputExcerpt = (output: string | undefined): string | undefined => {
+  const lines = toConsoleLines(output);
 
   if (lines.length === 0) {
     return undefined;
@@ -464,6 +466,69 @@ const runBootstrapShutdownCycle = (
     });
   });
 
+const isImpaired = (client: EC2Client, region: string, instanceId: string): Effect.Effect<boolean, Ec2SsmCycleError> =>
+  Effect.tryPromise({
+    try: () => client.send(new DescribeInstanceStatusCommand({ InstanceIds: [instanceId] })),
+    catch: (error) =>
+      new Ec2SsmCycleError({
+        message: `Failed to read the health of instance ${instanceId} in ${region}: ${String(error)}`,
+        cause: error,
+      }),
+  }).pipe(
+    Effect.map(({ InstanceStatuses = [] }) =>
+      InstanceStatuses.some(
+        ({ InstanceId, InstanceStatus, SystemStatus }) =>
+          InstanceId === instanceId && (InstanceStatus?.Status === 'impaired' || SystemStatus?.Status === 'impaired'),
+      ),
+    ),
+  );
+
+const logFreezeCause = (client: EC2Client, instanceId: string): Effect.Effect<void> =>
+  Effect.tryPromise(() => client.send(new GetConsoleOutputCommand({ InstanceId: instanceId, Latest: true }))).pipe(
+    // Not every instance type returns the latest output.
+    Effect.catch(() => Effect.tryPromise(() => client.send(new GetConsoleOutputCommand({ InstanceId: instanceId })))),
+    Effect.flatMap(({ Output }) => {
+      const causes = toConsoleLines(Output).filter((line) => FREEZE_CAUSE.test(line));
+      return Effect.logWarning(
+        causes.length > 0
+          ? `Console of EC2 instance ${instanceId}: ${causes.slice(-10).join(' | ')}`
+          : `The console of EC2 instance ${instanceId} does not explain why it is impaired`,
+      );
+    }),
+    Effect.catch((error) => Effect.logWarning(`Could not read the console of EC2 instance ${instanceId}: ${error}`)),
+  );
+
+/** Restarts an instance that runs but no longer responds, and so cannot receive a command. */
+const restartInstance = (
+  client: EC2Client,
+  region: string,
+  instanceId: string,
+  waitTimeoutMs: number,
+): Effect.Effect<void, Ec2SsmCycleError> =>
+  Effect.gen(function* () {
+    yield* Effect.tryPromise({
+      try: () => client.send(new StopInstancesCommand({ InstanceIds: [instanceId] })),
+      catch: (error) =>
+        new Ec2SsmCycleError({ message: `Failed to stop instance ${instanceId}: ${String(error)}`, cause: error }),
+    });
+
+    // The API starts a stopped runner when audits wait, so "stopped" can be over before anyone sees it.
+    yield* Effect.sleep(Duration.millis(RESTART_POLL_INTERVAL_MS)).pipe(
+      Effect.andThen(getInstanceState(client, region, instanceId)),
+      Effect.repeat({ while: (state) => state === 'stopping' }),
+      Effect.timeoutOrElse({
+        duration: Duration.millis(waitTimeoutMs),
+        orElse: () =>
+          Effect.fail(
+            new Ec2SsmCycleError({ message: `Instance ${instanceId} did not stop within ${waitTimeoutMs}ms` }),
+          ),
+      }),
+    );
+
+    // Does nothing when the API was faster.
+    yield* startInstance(client, region, instanceId, waitTimeoutMs);
+  });
+
 export const startInstanceIfNeeded = (
   client: EC2Client,
   region: string,
@@ -476,6 +541,12 @@ export const startInstanceIfNeeded = (
     yield* Effect.logInfo(`EC2 instance ${instanceId} current state=${state}`);
 
     if (state === 'running') {
+      if (yield* isImpaired(client, region, instanceId)) {
+        yield* Effect.logWarning(`EC2 instance ${instanceId} is impaired and cannot receive commands; restarting it`);
+        yield* logFreezeCause(client, instanceId);
+        yield* restartInstance(client, region, instanceId, startWaitTimeoutMs);
+      }
+      // It was running before, so it keeps running afterwards.
       return { startedByExecutor: false };
     }
 

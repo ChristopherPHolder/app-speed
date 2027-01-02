@@ -13,7 +13,7 @@
     "ec2-ssm-cycle": {
       "implementation": "./src/executors/ec2-ssm-cycle/executor",
       "schema": "./src/executors/ec2-ssm-cycle/schema.json",
-      "description": "Start EC2, execute SSM document, then stop EC2"
+      "description": "Start EC2, or restart it when it is impaired, execute SSM document, then stop EC2"
     },
     "auth-preflight": {
       "implementation": "./src/executors/auth-preflight/executor",
