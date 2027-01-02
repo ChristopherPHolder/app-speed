@@ -1,6 +1,6 @@
 import * as NodeSdk from '@effect/opentelemetry/NodeSdk';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { AlwaysOnSampler, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { AlwaysOnSampler, BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { Config, Effect } from 'effect';
 
 export const makeNodeObservabilityLayer = ({ serviceName }: { serviceName: string }) =>
@@ -13,11 +13,11 @@ export const makeNodeObservabilityLayer = ({ serviceName }: { serviceName: strin
       return {
         resource: { serviceName },
         tracerConfig: { sampler: new AlwaysOnSampler() },
-        spanProcessor: new BatchSpanProcessor(
-          new OTLPTraceExporter({
+        spanProcessor: new BatchSpanProcessor({
+          exporter: new OTLPTraceExporter({
             url: new URL('v1/traces', otlpBaseUrl.endsWith('/') ? otlpBaseUrl : `${otlpBaseUrl}/`).toString(),
           }),
-        ),
+        }),
       };
     }),
   );
