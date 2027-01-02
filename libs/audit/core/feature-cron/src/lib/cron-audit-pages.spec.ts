@@ -55,7 +55,7 @@ describe('Cron Audit pages', () => {
     return fixture;
   };
   const settle = async (fixture: ComponentFixture<unknown>) => {
-    // Resources publish their value in a microtask.
+    // A value that arrives can start the next request.
     for (let round = 0; round < 3; round++) {
       await Promise.resolve();
       fixture.detectChanges();
@@ -114,7 +114,7 @@ describe('Cron Audit pages', () => {
       http.expectOne(url).flush({ ...detailOf(audit), ...(hasSteps ? {} : { steps: [] }) });
       await settle(fixture);
       http.expectOne(`${url}/checks`).flush({ items: [check(0), check(3, 'FAILURE')], nextCursor: 'older' });
-      if (hasSteps) http.expectOne((request) => request.url === `${url}/series`).flush(series);
+      if (hasSteps) http.expectOne((request) => request.url.startsWith(`${url}/series?`)).flush(series);
       await settle(fixture);
       return fixture;
     };
@@ -123,8 +123,7 @@ describe('Cron Audit pages', () => {
       const fixture = open(CronAuditPageComponent, { id: cronAudit.cronAuditId, auditRoute });
       http.expectOne(url).flush(detailOf(cronAudit));
       await settle(fixture);
-      const request = http.expectOne((candidate) => candidate.url === `${url}/series`);
-      expect(request.request.params.toString()).toBe('step=1&days=30');
+      const request = http.expectOne(`${url}/series?step=1&days=30`);
       request.flush(series);
       http.expectOne(`${url}/checks`).flush({ items: [], nextCursor: null });
       await settle(fixture);
@@ -150,8 +149,7 @@ describe('Cron Audit pages', () => {
       const fixture = await openDetail();
       button(fixture, '90 days').click();
       fixture.detectChanges();
-      const request = http.expectOne((candidate) => candidate.url === `${url}/series`);
-      expect(request.request.params.get('days')).toBe('90');
+      const request = http.expectOne(`${url}/series?step=1&days=90`);
       await settle(fixture);
       expect((fixture.nativeElement as HTMLElement).querySelector('.chart.loading')).not.toBeNull();
       request.flush(series);
@@ -170,7 +168,7 @@ describe('Cron Audit pages', () => {
       http.expectOne(url).flush(detailOf(cronAudit));
       await settle(fixture);
       http.expectOne(`${url}/checks`).flush({ items: [], nextCursor: null });
-      http.expectOne((request) => request.url === `${url}/series`).flush(series);
+      http.expectOne((request) => request.url.startsWith(`${url}/series?`)).flush(series);
       await settle(fixture);
       expect(text(fixture)).toContain('Active');
     });

@@ -32,7 +32,7 @@ const serve = ({ list = cronAudits, audit = cronAudit, series: values = series, 
     const detail = steps ? detailOf(audit) : { ...detailOf(audit), steps: [] };
     const last = audit.lastCheck;
     const items = [...(last ? [last] : []), ...Array.from({ length: steps ? 6 : 0 }, (_, index) => check(index + 4))];
-    const body = url.endsWith('/series')
+    const body = url.includes('/series?')
       ? values
       : url.endsWith('/checks')
         ? { items, nextCursor: steps ? 'more' : null }

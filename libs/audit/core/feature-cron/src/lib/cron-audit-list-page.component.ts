@@ -10,7 +10,7 @@ import { PageComponent } from '@app-speed/ui/page';
 import { PageHeaderComponent } from '@app-speed/ui/page-header';
 import { StatusChipComponent } from '@app-speed/ui/status-chip';
 
-import { cronAuditsResource, latestOf } from './api/cron-audit-api.service';
+import { cronAuditsResource } from './api/cron-audit-api.service';
 import { CronChangesComponent } from './components/cron-changes.component';
 import { checkStatusOf, runsLabel, settingsLabel, stateOf } from './cron-format';
 import { isCheckExpected, whileOpen } from './while-open';
@@ -144,7 +144,7 @@ import { isCheckExpected, whileOpen } from './while-open';
 })
 export class CronAuditListPageComponent {
   protected readonly resource = cronAuditsResource();
-  protected readonly cronAudits = latestOf(this.resource);
+  protected readonly cronAudits = this.resource.value;
   protected readonly now = whileOpen((now) => {
     if (this.cronAudits()?.some((cronAudit) => isCheckExpected(cronAudit, now))) this.resource.reload();
   });

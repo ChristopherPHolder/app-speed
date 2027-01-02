@@ -1,5 +1,5 @@
-import { HttpClient, HttpErrorResponse, httpResource, type HttpResourceRef } from '@angular/common/http';
-import { inject, Injectable, linkedSignal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
 import type {
   CreateCronAuditSchema,
   CronAuditDetailSchema,
@@ -9,6 +9,8 @@ import type {
   CronSeriesSchema,
   UpdateCronAuditSchema,
 } from '@app-speed/audit/core/api-contract';
+
+import { latestResponse } from './latest-response';
 
 export type CronAudit = typeof CronAuditSchema.Type;
 export type CronAuditDetail = typeof CronAuditDetailSchema.Type;
@@ -32,22 +34,15 @@ export const problemOf = (error: unknown, fallback: string): string => {
     : fallback;
 };
 
-// Resources cancel a request that is no longer needed. Call these in an injection context.
-export const cronAuditsResource = (enabled: () => boolean = () => true) =>
-  httpResource<ReadonlyArray<CronAudit>>(() => (enabled() ? ROOT : undefined));
-export const cronAuditResource = (id: () => string) => httpResource<CronAuditDetail>(() => one(id()));
+// Call these in an injection context.
+export const cronAuditsResource = (enabled = true) =>
+  latestResponse<ReadonlyArray<CronAudit>>(() => (enabled ? ROOT : undefined));
+export const cronAuditResource = (id: () => string) => latestResponse<CronAuditDetail>(() => one(id()));
 export const cronSeriesResource = (query: () => { id: string; step: number; days: number } | undefined) =>
-  httpResource<CronSeries>(() => {
+  latestResponse<CronSeries>(() => {
     const current = query();
-    return current && { url: `${one(current.id)}/series`, params: { step: current.step, days: current.days } };
+    return current && `${one(current.id)}/series?step=${current.step}&days=${current.days}`;
   });
-
-/** The latest value of a resource. It stays while the next one loads, so that nothing flashes. */
-export const latestOf = <T>(resource: HttpResourceRef<T | undefined>) =>
-  linkedSignal<T | undefined, T | undefined>({
-    source: () => (resource.hasValue() ? resource.value() : undefined),
-    computation: (value, previous) => value ?? previous?.value,
-  }).asReadonly();
 
 @Injectable({ providedIn: 'root' })
 export class CronAuditApiService {

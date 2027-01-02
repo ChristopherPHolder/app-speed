@@ -208,10 +208,8 @@ export class CronAuditDialogComponent {
     { initialValue: this.initial },
   );
 
-  private readonly cronAudits = cronAuditsResource(() => this.auditId !== null);
-  protected readonly replaceable = computed(() =>
-    this.cronAudits.hasValue() ? this.cronAudits.value().filter(({ canManage }) => canManage) : [],
-  );
+  private readonly cronAudits = cronAuditsResource(this.auditId !== null);
+  protected readonly replaceable = computed(() => (this.cronAudits.value() ?? []).filter(({ canManage }) => canManage));
   protected readonly replacing = signal(false);
   protected readonly target = signal<string | null>(null);
   protected readonly saving = signal(false);

@@ -46,7 +46,6 @@ import {
   type CronSeriesPoint,
   cronSeriesResource,
   type CronTrend,
-  latestOf,
   problemOf,
 } from './api/cron-audit-api.service';
 import {
@@ -120,7 +119,7 @@ export class CronAuditPageComponent {
   protected readonly saving = signal(false);
 
   protected readonly auditResource = cronAuditResource(this.id);
-  protected readonly audit = latestOf(this.auditResource);
+  protected readonly audit = this.auditResource.value;
   /** Starts with a step that changed, because that is what a person comes to see. */
   protected readonly step = linkedSignal<CronAuditDetail | undefined, number | undefined>({
     source: this.audit,
@@ -133,7 +132,7 @@ export class CronAuditPageComponent {
     const step = this.step();
     return step === undefined ? undefined : { id: this.id(), step, days: this.days() };
   });
-  protected readonly series = latestOf(this.seriesResource);
+  protected readonly series = this.seriesResource.value;
 
   protected readonly description = computed(() => {
     const audit = this.audit();
